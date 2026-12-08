@@ -1,15 +1,19 @@
 // Copyright © 2026 Thomas Virdis
 // Licensed under the MIT License.
 
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { tap } from 'rxjs';
 import { SettingsApiService } from '../core/api/settings-api.service';
+import { OperationsService } from '../core/services/operations.service';
 import type {
   DatabaseBackend,
   DatabaseConfiguration,
   DatabaseConfigurationRequest,
 } from '../core/api/api.models';
+
+const SWITCH_OPERATION = 'database.switch';
 
 @Component({
   selector: 'app-database-settings',
@@ -19,13 +23,16 @@ import type {
 export class DatabaseSettingsComponent implements OnInit {
   private readonly api = inject(SettingsApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly operations = inject(OperationsService);
+  private readonly localError = signal<string | null>(null);
 
   protected readonly configuration = signal<DatabaseConfiguration | null>(null);
   protected readonly loading = signal(true);
   protected readonly testing = signal(false);
-  protected readonly switching = signal(false);
-  protected readonly error = signal<string | null>(null);
-  protected readonly notice = signal<string | null>(null);
+  // The switch outlives this component; stays locked until the application reloads.
+  protected readonly switching = computed(() => this.operations.pending(SWITCH_OPERATION) || this.operations.completed(SWITCH_OPERATION) > 0);
+  protected readonly error = computed(() => this.localError() ?? this.operations.error(SWITCH_OPERATION));
+  protected readonly notice = computed(() => this.operations.completed(SWITCH_OPERATION) > 0 ? 'Database switched. Reloading application data…' : null);
   protected readonly testResult = signal<{ success: boolean; message: string } | null>(null);
   private validatedCandidate: string | null = null;
 
@@ -48,8 +55,9 @@ export class DatabaseSettingsComponent implements OnInit {
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.validatedCandidate = null;
       this.testResult.set(null);
-      this.error.set(null);
-      this.notice.set(null);
+      this.localError.set(null);
+      // Only a user edit dismisses a switch failure, not hydrating the form.
+      if (this.form.dirty) this.operations.clearErrors(SWITCH_OPERATION);
     });
     this.api.getDatabase().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (configuration) => {
@@ -57,11 +65,11 @@ export class DatabaseSettingsComponent implements OnInit {
         this.patchForm(configuration);
         this.loading.set(false);
         if (configuration.connection_status === 'unavailable') {
-          this.error.set(configuration.message ?? 'The active database is unavailable.');
+          this.localError.set(configuration.message ?? 'The active database is unavailable.');
         }
       },
       error: (response: { error?: { detail?: string } }) => {
-        this.error.set(response.error?.detail ?? 'Unable to load database settings.');
+        this.localError.set(response.error?.detail ?? 'Unable to load database settings.');
         this.loading.set(false);
       },
     });
@@ -81,8 +89,7 @@ export class DatabaseSettingsComponent implements OnInit {
     this.form.controls.sqlitePath.setValidators(postgres ? null : [Validators.required]);
     this.form.controls.sqlitePath.updateValueAndValidity();
     this.testResult.set(null);
-    this.error.set(null);
-    this.notice.set(null);
+    this.localError.set(null);
   }
 
   protected testConnection(): void {
@@ -93,7 +100,7 @@ export class DatabaseSettingsComponent implements OnInit {
     this.testing.set(true);
     this.testResult.set(null);
     this.validatedCandidate = null;
-    this.error.set(null);
+    this.localError.set(null);
     const request = this.toRequest();
     this.api.testDatabase(request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (result) => {
@@ -102,7 +109,7 @@ export class DatabaseSettingsComponent implements OnInit {
         this.testing.set(false);
       },
       error: (response: { error?: { detail?: string } }) => {
-        this.error.set(response.error?.detail ?? 'Unable to test this database connection.');
+        this.localError.set(response.error?.detail ?? 'Unable to test this database connection.');
         this.testing.set(false);
       },
     });
@@ -113,20 +120,14 @@ export class DatabaseSettingsComponent implements OnInit {
       this.form.markAllAsTouched();
       return;
     }
-    this.switching.set(true);
-    this.error.set(null);
-    this.notice.set(null);
-    this.api.switchDatabase(this.toRequest()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (configuration) => {
-        this.configuration.set(configuration);
-        this.notice.set('Database switched. Reloading application data…');
-        window.setTimeout(() => window.location.reload(), 500);
-      },
-      error: (response: { error?: { detail?: string } }) => {
-        this.error.set(response.error?.detail ?? 'The database could not be activated.');
-        this.switching.set(false);
-      },
-    });
+    this.localError.set(null);
+    this.operations.run(
+      SWITCH_OPERATION,
+      this.api.switchDatabase(this.toRequest()).pipe(
+        tap(() => window.setTimeout(() => window.location.reload(), 500)),
+      ),
+      'The database could not be activated.',
+    );
   }
 
   protected hasSuccessfulTest(): boolean {
