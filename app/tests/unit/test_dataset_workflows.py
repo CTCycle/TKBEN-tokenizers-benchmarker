@@ -1431,3 +1431,39 @@ def test_validate_dataset_closes_frequency_store_on_early_exit(
         )
 
     assert list(tmp_path.glob("tkben_freq_*.sqlite3")) == []
+
+
+###############################################################################
+def test_validate_dataset_honours_cancel_within_a_batch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(frequency_module, "CACHE_PATH", tmp_path)
+    repository = MagicMock()
+    repository.load_latest_analysis_report.return_value = None
+    repository.dataset_exists.return_value = True
+    repository.create_analysis_session.return_value = 1
+    repository.preview_dataset_filters.return_value = {"matching_documents": 1000}
+    repository.iterate_dataset_rows.return_value = [
+        [{"id": index, "text": "sample text"} for index in range(1000)]
+    ]
+    checks = {"count": 0}
+
+    def should_stop() -> bool:
+        checks["count"] += 1
+        return checks["count"] > 5
+
+    service = DatasetService()
+    service.dataset_repository = repository
+    service.get_default_analysis_parameters = lambda: dict(DATASET_ENGINE_PARAMETERS)
+
+    result = service.validate_dataset(
+        "custom/mid-batch",
+        session_name="mid-batch",
+        selected_metric_keys=["docs.length"],
+        should_stop=should_stop,
+    )
+
+    assert result == {}
+    assert checks["count"] == 6
+    repository.complete_analysis_session.assert_called_once_with(1, status="cancelled")

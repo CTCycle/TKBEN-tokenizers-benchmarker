@@ -662,13 +662,14 @@ class DatasetServiceOperationsMixin:
                 max_length=max_length,
                 exclude_empty=exclude_empty,
             ):
-                if self.stop_requested(should_stop):
-                    self.dataset_repository.complete_analysis_session(
-                        session_id, status="cancelled"
-                    )
-                    return {}
-
                 for row in batch:
+                    # Checked per document: one batch is far too much work to
+                    # wait for before honouring a cancel.
+                    if self.stop_requested(should_stop):
+                        self.dataset_repository.complete_analysis_session(
+                            session_id, status="cancelled"
+                        )
+                        return {}
                     text_id = row.get("id")
                     text = row.get("text")
                     if text_id is None or not isinstance(text, str):
