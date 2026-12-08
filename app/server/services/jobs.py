@@ -48,6 +48,9 @@ class JobState:
     created_at: float = field(default_factory=wall_time)
     completed_at: float | None = None
     stop_requested: bool = False
+    # What the job acts on (dataset, tokenizer, run name). Held in memory only:
+    # active jobs never outlive the process that started them.
+    subject: str | None = None
     result_on_disk: bool = field(default=False, init=False, repr=False)
     persisted_progress: float = field(default=0.0, init=False, repr=False)
     last_progress_persisted_at: float = field(
@@ -78,6 +81,8 @@ class JobState:
                 "failure_reason": self.failure_reason,
                 "created_at": self.created_at,
                 "completed_at": self.completed_at,
+                "subject": self.subject,
+                "cancel_requested": self.stop_requested,
             }
 
 
@@ -167,6 +172,7 @@ class JobManager:
         kwargs: dict[str, Any] | None = None,
         *,
         reject_if_running: bool = False,
+        subject: str | None = None,
     ) -> str:
         while True:
             job_id = str(uuid.uuid4())[:8]
@@ -181,6 +187,7 @@ class JobManager:
             job_type=job_type,
             status="pending",
             created_at=self.clock(),
+            subject=subject,
         )
         runner_kwargs = kwargs.copy() if kwargs else {}
 
@@ -247,7 +254,14 @@ class JobManager:
             and state.result_on_disk
             and self.repository is not None
         ):
-            return self.repository.get_job(job_id)
+            stored = self.repository.get_job(job_id)
+            if stored is None:
+                return None
+            return {
+                **stored,
+                "subject": snapshot["subject"],
+                "cancel_requested": snapshot["cancel_requested"],
+            }
         return snapshot
 
     # -------------------------------------------------------------------------

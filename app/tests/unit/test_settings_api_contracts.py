@@ -672,8 +672,8 @@ def test_new_workflows_use_saved_runtime_settings(
             return False
 
         # -------------------------------------------------------------------------
-        def start_job(self, job_type, runner, args=(), kwargs=None):
-            del runner, args, kwargs
+        def start_job(self, job_type, runner, args=(), kwargs=None, *, subject=None):
+            del runner, args, kwargs, subject
             self.job_type = job_type
             return "settings-workflow-job"
 
@@ -711,8 +711,8 @@ def test_managed_jobs_allow_concurrent_starts_unless_conflict_detail_is_set() ->
             return True
 
         # -------------------------------------------------------------------------
-        def start_job(self, job_type, runner, args=(), kwargs=None):
-            del job_type, runner, args, kwargs
+        def start_job(self, job_type, runner, args=(), kwargs=None, *, subject=None):
+            del job_type, runner, args, kwargs, subject
             self.started += 1
             return f"job-{self.started}"
 

@@ -40,6 +40,7 @@ class ManagedJobSpec:
     initialization_detail: str
     message: str
     conflict_detail: str | None = None
+    subject: str | None = None
 
 
 ###############################################################################
@@ -61,12 +62,14 @@ class ManagedJobService:
                     runner=spec.runner,
                     kwargs=runner_kwargs,
                     reject_if_running=True,
+                    subject=spec.subject,
                 )
             else:
                 job_id = job_manager.start_job(
                     job_type=spec.job_type,
                     runner=spec.runner,
                     kwargs=runner_kwargs,
+                    subject=spec.subject,
                 )
         except ActiveJobConflictError as exc:
             raise ManagedJobConflictError(
@@ -83,5 +86,6 @@ class ManagedJobService:
             job_type=job_status["job_type"],
             status=job_status["status"],
             message=spec.message,
+            subject=spec.subject,
             poll_interval=get_server_settings().jobs.polling_interval,
         )

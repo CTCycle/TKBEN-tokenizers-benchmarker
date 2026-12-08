@@ -15,6 +15,7 @@ class JobStartResponse(BaseModel):
     status: str
     message: str
     poll_interval: float = 1.0
+    subject: str | None = None
 
 
 ###############################################################################
@@ -25,6 +26,8 @@ class JobStatusResponse(BaseModel):
     progress: float
     result: dict[str, Any] | None = None
     error: str | None = None
+    subject: str | None = None
+    cancel_requested: bool = False
 
 
 ###############################################################################
@@ -35,3 +38,5 @@ class JobSummaryResponse(BaseModel):
     progress: float
     error: str | None = None
     created_at: float
+    subject: str | None = None
+    cancel_requested: bool = False

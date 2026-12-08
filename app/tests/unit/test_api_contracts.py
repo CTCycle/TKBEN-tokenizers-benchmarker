@@ -23,8 +23,8 @@ class DummyJobManager:
         return False
 
     # -------------------------------------------------------------------------
-    def start_job(self, job_type, runner, args=(), kwargs=None):
-        del runner, args, kwargs
+    def start_job(self, job_type, runner, args=(), kwargs=None, *, subject=None):
+        del runner, args, kwargs, subject
         self.last_job_type = str(job_type)
         return "job-bench"
 
@@ -326,9 +326,16 @@ class DummyJobManager__datasets_routes:
 
     # -------------------------------------------------------------------------
     def start_job(
-        self, job_type, runner, args=(), kwargs=None, *, reject_if_running=False
+        self,
+        job_type,
+        runner,
+        args=(),
+        kwargs=None,
+        *,
+        reject_if_running=False,
+        subject=None,
     ):
-        del runner, args, kwargs
+        del runner, args, kwargs, subject
         assert reject_if_running == (job_type in {"dataset_download", "dataset_upload"})
         self.started_jobs += 1
         self.last_job_type = str(job_type)
@@ -423,7 +430,13 @@ def test_dataset_upload_accepts_limit_and_rejects_one_byte_over(monkeypatch) -> 
     original_start_job = manager.start_job
 
     def capture_start_job(
-        job_type, runner, args=(), kwargs=None, *, reject_if_running=False
+        job_type,
+        runner,
+        args=(),
+        kwargs=None,
+        *,
+        reject_if_running=False,
+        subject=None,
     ):
         if job_type == "dataset_upload" and kwargs is not None:
             captured_upload_sizes.append(len(kwargs["file_content"]))
@@ -433,6 +446,7 @@ def test_dataset_upload_accepts_limit_and_rejects_one_byte_over(monkeypatch) -> 
             args=args,
             kwargs=kwargs,
             reject_if_running=reject_if_running,
+            subject=subject,
         )
 
     monkeypatch.setattr(manager, "start_job", capture_start_job)

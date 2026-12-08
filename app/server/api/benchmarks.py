@@ -93,6 +93,7 @@ async def run_benchmarks(
             job_type="benchmark_run",
             runner=BenchmarkJobService().run_benchmark_job,
             kwargs={"request_payload": request_payload},
+            subject=payload.run_name or payload.dataset_name,
             initialization_detail="Failed to initialize benchmark job.",
             message="Benchmark job started.",
         ),

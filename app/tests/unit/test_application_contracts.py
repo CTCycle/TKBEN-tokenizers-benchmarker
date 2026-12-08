@@ -733,6 +733,47 @@ def test_conflicting_job_reservation_is_atomic() -> None:
 
 
 ###############################################################################
+def test_job_subject_and_cancel_request_stay_visible_until_restart(
+    tmp_path: Path,
+) -> None:
+    repository, database = _job_repository(tmp_path)
+    manager = JobManager(repository=repository)
+    release = threading.Event()
+
+    try:
+        job_id = manager.start_job(
+            "sample",
+            lambda: release.wait(2.0) and {"value": 1},
+            subject="custom/demo",
+        )
+        assert manager.list_jobs()[0]["subject"] == "custom/demo"
+        assert manager.list_jobs()[0]["cancel_requested"] is False
+
+        stopping = manager.request_stop(job_id)
+        assert stopping is not None and stopping["cancel_requested"] is True
+        release.set()
+        cancelled = _wait_for_status(manager, job_id, "cancelled")
+        assert cancelled["subject"] == "custom/demo"
+
+        completed_id = manager.start_job(
+            "sample", lambda: {"value": 2}, subject="alpha"
+        )
+        completed = _wait_for_status(manager, completed_id, "completed")
+        # The result is read back from the database; the subject survives that.
+        assert completed["result"] == {"value": 2}
+        assert completed["subject"] == "alpha"
+
+        restored = JobManager(repository=repository)
+        restored.restore_persisted_jobs()
+        history = restored.get_job_status(completed_id)
+        assert history is not None
+        assert history.get("subject") is None
+    finally:
+        release.set()
+        database.backend.engine.dispose()
+
+
+###############################################################################
 def test_worker_start_failure_is_terminal_and_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
