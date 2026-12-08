@@ -1,5 +1,5 @@
 # Backend API
-Last updated: 2026-10-25
+Last updated: 2026-12-08
 
 ## API Prefix
 All routers are included with `prefix="/api"` during backend startup.
@@ -68,8 +68,8 @@ through the manual Hugging Face dataset-ID workflow.
   - dashboard widgets use report-v5/schema-3 `default_visualization`, ordered `compatible_visualizations`, and persisted `histogram_bins`; older reports are not listed or loaded
 
 ## Jobs
-- `GET /api/jobs` — lists persisted jobs (id, type, status, progress, error, creation time) so the job queue survives page refreshes.
-- `GET /api/jobs/{job_id}`
+- `GET /api/jobs` — lists persisted jobs (id, type, status, progress, error, creation time, `subject`, `cancel_requested`) so the job queue survives page refreshes.
+- `GET /api/jobs/{job_id}` — status, progress, result or error, `subject`, `cancel_requested`. Job start responses also include `subject`. `subject` is null for records loaded after a backend restart.
 - `POST /api/jobs/{job_id}/cancel` — requests cooperative cancellation for an active job; status polling reports `cancelled` once the runner exits.
 
 ## Hugging Face Keys

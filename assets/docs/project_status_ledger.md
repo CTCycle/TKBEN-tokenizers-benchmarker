@@ -1,5 +1,5 @@
 # Project Status Ledger
-Last updated: 2026-11-23
+Last updated: 2026-12-08
 
 This is the canonical source of truth for current implementation status,
 validation gates, unresolved limitations, and validation history. The
@@ -75,6 +75,32 @@ Future coding and validation agents must:
   is not required to claim the local source-only quality gate.
 - Containerized deployment and binary packaging are NOT_IMPLEMENTED. The
   supported release model is source-only Windows x64.
+
+## 2026-12-08 application-wide operation tracking (VALIDATED on Windows, unreleased)
+
+- Scope: jobs and other state-changing requests now belong to application-level
+  services; see
+  [client operation tracking](architecture/execution_and_data_flow.md#client-operation-tracking).
+  This supersedes the 2026-10-25 debt on rehydrating in-flight jobs after a
+  page reload.
+- Full runner (`app/tests/run_tests.bat`, isolated data): Ruff clean,
+  BasedPyright 0 errors/2,192 warnings, 572 Python tests passed with 13 opt-in
+  skips, 95/95 Angular tests. Frontend lint and production build passed.
+- `app/tests/e2e/test_job_tracking_flows.py` (6 tests) holds jobs in pending,
+  running, failed, cancelled, completed and disconnected states across
+  navigation and reload, and covers PDF export and directory save after leaving
+  the page. Job, export and save responses are simulated there.
+- Live in-app browser pass with real jobs: dataset validation across navigation
+  and reload; backend killed mid-job (reconnecting, then failed as interrupted
+  after restart); cancel; tokenizer report; cross benchmark.
+- Not validated: the opt-in benchmark, tokenizer report/lifecycle and Hugging
+  Face E2E flows; real dataset or tokenizer downloads; database switching and
+  access key actions after leaving the page; several browser tabs at once;
+  hosted CI.
+- Limits: restart-interrupted jobs fail rather than resume. A browser reload
+  during a file transfer, PDF export or settings change loses its client-side
+  outcome. Job history from before a restart has no subject. A cancel arriving
+  after the work is saved still reads as cancelled.
 
 ## 2026-11-23 v4.8.3 patch validation (V-20261123)
 - Scope: job and persistence lifecycle hardening and backend memory-retention

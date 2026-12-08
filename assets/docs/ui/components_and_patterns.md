@@ -1,5 +1,5 @@
 # Components and Patterns
-Last updated: 2026-10-25
+Last updated: 2026-12-08
 
 ## Navigation
 - Top tab navigation for:
@@ -22,9 +22,11 @@ Last updated: 2026-10-25
 - The header also exposes a Jobs icon button beside Settings. It opens
   `JobsPanelComponent`, a popover listing every tracked job (dataset
   download/upload/benchmark, tokenizer download/report, cross benchmark) with a
-  progress bar, state, error text, and Cancel for running jobs. `JobsStore`
-  is fed by `JobsApiService.poll` and is the only place job progress is shown;
-  pages and domain stores keep no progress signals or inline progress UI.
+  subject, progress bar, state (including Reconnecting and Cancelling), error or
+  partial-failure text, and Cancel for running jobs. `JobsStore` is fed by
+  `JobTrackerService` and the panel is the only place job progress is shown;
+  pages show no progress UI and only disable actions that conflict with a
+  running job. "Clear finished" is remembered across reloads.
 
 ## Buttons
 - Primary action:

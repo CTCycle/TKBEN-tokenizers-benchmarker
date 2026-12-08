@@ -1,5 +1,5 @@
 # Execution and Data Flow
-Last updated: 2026-10-21
+Last updated: 2026-12-08
 
 ## Layered Architecture
 
@@ -205,13 +205,20 @@ sequenceDiagram
 
 ## Managed Jobs
 
-Long-running download, analysis, benchmark, and export operations run through
-`JobManager`. `JobRepository` persists each job's type, status, progress,
+Dataset download, upload and analysis, tokenizer download and report generation,
+and benchmark runs execute through `JobManager`. (PDF export and tokenizer
+upload are ordinary requests.) `JobRepository` persists each job's type, status, progress,
 result/error, timestamps, and internal failure reason in `managed_job`.
 Endpoints return after job creation; polling reads the manager's synchronized
 state, and cancellation sets a cooperative cancellation event consumed by the
 runner. Initialization failures and conflicts are translated by the managed
 job HTTP adapter rather than leaking worker exceptions.
+
+Job responses also carry `subject` (the dataset, tokenizer, filename or run the
+job acts on) and `cancel_requested`, so a client with no earlier state can
+rebuild which items are busy. `subject` is held in memory only: it is complete
+for every job that can still be active, and absent from history that predates a
+backend restart.
 
 After database migration, application startup loads retained job records and
 prunes expired terminal records. A job left `pending` or `running` is changed
@@ -223,7 +230,7 @@ idempotency guarantees.
 
 ```mermaid
 sequenceDiagram
-    participant UI as Angular store
+    participant UI as JobTrackerService
     participant API as Job endpoint
     participant JM as JobManager
     participant Worker as Background worker
@@ -250,6 +257,32 @@ sequenceDiagram
     Worker-->>JM: cancelled or completed
     Note over JM,DB: Startup restores rows and reconciles in-flight jobs as failed.
 ```
+
+## Client Operation Tracking
+
+Operations belong to application-scoped services, never to a page, so
+navigation neither stops nor restarts them.
+
+- `JobTrackerService` is the only job poller: one loop per job id. It marks a
+  job busy from the click, before the server has returned an id.
+- A failed or hung status request is retried with capped backoff for as long as
+  it takes and shown as reconnecting. A job ends only on a terminal server
+  status, or on 404.
+- After a reload it lists server jobs and resumes polling. The list is also
+  re-read when the Jobs panel opens and after a failed start request.
+- The dataset, tokenizer and benchmark stores derive busy state from the tracker
+  and react to its `settled$` stream. A result is shown unless the user selected
+  something else after starting the work. Each page entry reloads its lists, and
+  a failed reload keeps what is shown.
+- `OperationsService` owns requests that change state without being jobs:
+  database switch (including the follow-up application reload), directory save,
+  Hugging Face key actions and PDF export.
+- Reads, the validation preview, the connection test and key reveal stay tied to
+  their page.
+- Only an explicit user action cancels a job.
+
+A browser reload while a file is still being sent, or during a PDF export or
+settings change, loses that request's client-side outcome.
 
 ## Benchmark Persistence Flow
 
