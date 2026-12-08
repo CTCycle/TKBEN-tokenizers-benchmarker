@@ -9,8 +9,7 @@ import { debounceTime } from 'rxjs';
 import { TokenizersStore } from '../core/state/tokenizers.store';
 import { SettingsStore } from '../core/state/settings.store';
 import { HistogramChartComponent } from '../components/histogram-chart.component';
-import { ExportApiService } from '../core/api/export-api.service';
-import { errorMessageAsync } from '../core/api/error-utils';
+import { DashboardExportService } from '../core/services/dashboard-export.service';
 import { ModalA11yDirective } from '../core/ui/modal-a11y.directive';
 import { dashboardFileName } from '../core/utils/dashboard-file-name';
 import type {
@@ -32,26 +31,27 @@ const PLAYGROUND_MAX_TEXT_LENGTH = 2000;
 export class TokenizersPageComponent {
   protected readonly store = inject(TokenizersStore);
   private readonly settingsStore = inject(SettingsStore, { optional: true });
-  private readonly exportApi = inject(ExportApiService);
+  private readonly exports = inject(DashboardExportService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly addTokenizerOpen = signal(false);
   protected readonly activeTokenizerTab = signal<TokenizerManagerTab>('discover');
   protected readonly manualTokenizerInput = signal('');
   protected readonly manualTokenizerIds = computed(() => this.manualTokenizerInput().split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean));
   protected readonly discoveryAdvancedOpen = signal(false);
-  protected readonly exportError = signal<string | null>(null);
+  protected readonly exportError = computed(() => this.exports.error('tokenizer'));
+  protected readonly exporting = computed(() => this.exports.pending('tokenizer'));
   protected readonly playgroundMaxTokenizers = PLAYGROUND_MAX_TOKENIZERS;
   protected readonly playgroundMaxTextLength = PLAYGROUND_MAX_TEXT_LENGTH;
-  protected readonly playgroundOpen = signal(false);
-  protected readonly playgroundText = signal('');
-  protected readonly playgroundAddSpecialTokens = signal(true);
+  protected readonly playgroundOpen = this.store.playgroundOpen;
+  protected readonly playgroundText = this.store.playgroundText;
+  protected readonly playgroundAddSpecialTokens = this.store.playgroundAddSpecialTokens;
   protected readonly playgroundTokenizerQuery = signal('');
   protected readonly filteredPlaygroundTokenizers = computed(() => {
     const query = this.playgroundTokenizerQuery().trim().toLowerCase();
     return this.store.tokenizers().filter((tokenizer) => tokenizer.tokenizer_name.toLowerCase().includes(query));
   });
   protected readonly playgroundOptionsHeight = computed(() => Math.min(130, Math.max(80, this.filteredPlaygroundTokenizers().length * 32 + 2)));
-  private readonly playgroundSelection = signal<readonly string[]>([]);
+  private readonly playgroundSelection = this.store.playgroundSelection;
   protected readonly playgroundSelectedTokenizers = computed(() => {
     const available = new Set(this.store.tokenizers().map((tokenizer) => tokenizer.tokenizer_name));
     return this.playgroundSelection().filter((name) => available.has(name));
@@ -92,6 +92,14 @@ export class TokenizersPageComponent {
       ]);
       limit.updateValueAndValidity({ emitEvent: false });
     });
+    const saved = this.store.filters;
+    this.filters.patchValue({
+      search: saved.search ?? '',
+      source: saved.source === 'huggingface' ? 'hugging_face' : saved.source ?? '',
+      vocabularyOperator: saved.vocabularyOperator ?? 'at_least',
+      vocabulary: saved.vocabulary ?? null,
+    }, { emitEvent: false });
+    this.store.activate();
     this.filters.valueChanges.pipe(debounceTime(10), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh());
   }
 
@@ -200,15 +208,11 @@ export class TokenizersPageComponent {
   protected exportDashboard(): void {
     const report = this.store.report();
     if (!report) return;
-    this.exportError.set(null);
-    this.exportApi.dashboardPdf({
+    this.exports.run({
       dashboardType: 'tokenizer',
       reportName: `tokenizer-${report.tokenizer_name}-report-${report.report_id}`,
       fileName: dashboardFileName('tokenizer', report.tokenizer_name, `report-${report.report_id}`),
       dashboardPayload: { report, vocabulary_items: this.store.vocabulary()?.items ?? [] } as unknown as Record<string, unknown>,
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (result) => { const url = URL.createObjectURL(result.blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.fileName; anchor.click(); URL.revokeObjectURL(url); },
-      error: (error: unknown) => { void errorMessageAsync(error, 'Failed to export dashboard.').then((message) => this.exportError.set(message)); },
     });
   }
   protected togglePlayground(): void { this.playgroundOpen.update((open) => !open); }

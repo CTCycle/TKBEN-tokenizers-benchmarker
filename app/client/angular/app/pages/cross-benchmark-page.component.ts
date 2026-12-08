@@ -3,14 +3,13 @@
 
 import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { BenchmarkStore } from '../core/state/benchmark.store';
 import { SettingsStore } from '../core/state/settings.store';
 import { BenchmarkMetricChartComponent } from '../components/benchmark-metric-chart.component';
 import { TokenizerColorMenuComponent } from '../components/tokenizer-color-menu.component';
-import { ExportApiService } from '../core/api/export-api.service';
+import { DashboardExportService } from '../core/services/dashboard-export.service';
 import type {
   BenchmarkDashboardWidgetData,
   BenchmarkMetricCatalogCategory,
@@ -18,7 +17,6 @@ import type {
   BenchmarkReportSummary,
   BenchmarkVisualizationKind,
 } from '../core/api/api.models';
-import { errorMessageAsync } from '../core/api/error-utils';
 import {
   benchmarkComparisonRows,
   benchmarkComparisonTokenizers,
@@ -38,8 +36,7 @@ export class CrossBenchmarkPageComponent {
 
   protected readonly store = inject(BenchmarkStore);
   private readonly settingsStore = inject(SettingsStore);
-  private readonly exportApi = inject(ExportApiService);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly exports = inject(DashboardExportService);
   protected readonly runOpen = signal(false);
   protected readonly runStep = signal<1 | 2 | 3>(1);
   protected readonly runMode = signal<'new' | 'clone'>('new');
@@ -54,7 +51,8 @@ export class CrossBenchmarkPageComponent {
   protected readonly runSelectedTokenizers = signal<readonly string[]>([]);
   protected readonly tokenizerQuery = signal('');
   protected readonly restoreDisabled = signal(false);
-  protected readonly exportError = signal<string | null>(null);
+  protected readonly exportError = computed(() => this.exports.error('benchmark'));
+  protected readonly exporting = computed(() => this.exports.pending('benchmark'));
   protected readonly cloneError = signal<string | null>(null);
   protected readonly keyboardGrabbed = signal<string | null>(null);
   protected readonly runForm = new FormGroup({
@@ -97,6 +95,10 @@ export class CrossBenchmarkPageComponent {
     const report = this.store.report();
     return report ? benchmarkComparisonTokenizers(report.dashboard) : [];
   });
+
+  constructor() {
+    this.store.activate();
+  }
 
   protected openReportManager(): void { this.reportManagerOpen.set(true); }
   protected closeReportManager(): void { this.reportManagerOpen.set(false); this.reportDeleteConfirmId.set(null); }
@@ -345,7 +347,6 @@ export class CrossBenchmarkPageComponent {
   protected exportDashboard(): void {
     const report = this.store.report();
     if (!report) return;
-    this.exportError.set(null);
     const orderedWidgetIds = this.allOrderedWidgets().map((widget) => widget.widget_id);
     const visibleWidgets = this.orderedWidgets();
     const visualizationByWidgetId = Object.fromEntries(
@@ -357,7 +358,7 @@ export class CrossBenchmarkPageComponent {
       ordered_widget_ids: orderedWidgetIds,
       visualization_by_widget_id: visualizationByWidgetId,
     } as unknown as Record<string, unknown>;
-    this.exportApi.dashboardPdf({ dashboardType: 'benchmark', reportName: report.run_name || `benchmark-report-${report.report_id ?? 'latest'}`, fileName: `benchmark-report-${report.report_id ?? 'latest'}.pdf`, dashboardPayload }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (result) => { const url = URL.createObjectURL(result.blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.fileName; anchor.click(); URL.revokeObjectURL(url); }, error: (error: unknown) => { void errorMessageAsync(error, 'Failed to export dashboard.').then((message) => this.exportError.set(message)); } });
+    this.exports.run({ dashboardType: 'benchmark', reportName: report.run_name || `benchmark-report-${report.report_id ?? 'latest'}`, fileName: `benchmark-report-${report.report_id ?? 'latest'}.pdf`, dashboardPayload });
   }
 
   protected dropWidget(event: CdkDragDrop<unknown[]>): void {

@@ -7,7 +7,6 @@ import { Observable, catchError, of, throwError } from 'rxjs';
 import type {
   JobStartResponse,
   TokenizerDownloadRequest,
-  TokenizerDownloadResponse,
   TokenizerDiscoveryQuery,
   TokenizerDiscoveryResponse,
   TokenizerListResponse,
@@ -18,7 +17,6 @@ import type {
   TokenizerValidationGenerateRequest,
   TokenizerVocabularyPageResponse,
 } from './api.models';
-import { JobsApiService } from './jobs-api.service';
 import { isNotFoundError } from './error-utils';
 
 export interface TokenizerCatalogFilters {
@@ -31,7 +29,6 @@ export interface TokenizerCatalogFilters {
 @Injectable({ providedIn: 'root' })
 export class TokenizersApiService {
   private readonly http = inject(HttpClient);
-  private readonly jobs = inject(JobsApiService);
 
   list(filters: TokenizerCatalogFilters = {}): Observable<TokenizerListResponse> {
     let params = new HttpParams();
@@ -58,9 +55,8 @@ export class TokenizersApiService {
     return this.http.get<TokenizerDiscoveryResponse>('/api/tokenizers/discover', { params });
   }
 
-  download(request: TokenizerDownloadRequest): Observable<TokenizerDownloadResponse> {
-    const start$ = this.http.post<JobStartResponse>('/api/tokenizers/download', request);
-    return this.jobs.startAndPoll<TokenizerDownloadResponse>(start$);
+  download(request: TokenizerDownloadRequest): Observable<JobStartResponse> {
+    return this.http.post<JobStartResponse>('/api/tokenizers/download', request);
   }
 
   upload(file: File): Observable<TokenizerUploadResponse> {
@@ -77,9 +73,8 @@ export class TokenizersApiService {
     return this.http.delete<void>(`/api/tokenizers/delete?tokenizer_name=${encodeURIComponent(tokenizerName)}`);
   }
 
-  generateReport(request: TokenizerValidationGenerateRequest): Observable<TokenizerReportResponse> {
-    const start$ = this.http.post<JobStartResponse>('/api/tokenizers/reports/generate', request);
-    return this.jobs.startAndPoll<TokenizerReportResponse>(start$);
+  generateReport(request: TokenizerValidationGenerateRequest): Observable<JobStartResponse> {
+    return this.http.post<JobStartResponse>('/api/tokenizers/reports/generate', request);
   }
 
   latestReport(tokenizerName: string): Observable<TokenizerReportResponse | null> {

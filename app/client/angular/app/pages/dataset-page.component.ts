@@ -9,7 +9,7 @@ import { DatasetStore } from '../core/state/dataset.store';
 import { DatasetsApiService } from '../core/api/datasets-api.service';
 import type { DatasetValidationPreviewResponse, HistogramData } from '../core/api/api.models';
 import { HistogramChartComponent } from '../components/histogram-chart.component';
-import { ExportApiService } from '../core/api/export-api.service';
+import { DashboardExportService } from '../core/services/dashboard-export.service';
 import { errorMessageAsync } from '../core/api/error-utils';
 import { WordCloudComponent } from '../components/word-cloud.component';
 import { ModalA11yDirective } from '../core/ui/modal-a11y.directive';
@@ -66,7 +66,7 @@ type DatasetManagerTab = 'predefined' | 'add-by-name' | 'custom';
 })
 export class DatasetPageComponent {
   protected readonly store = inject(DatasetStore);
-  private readonly exportApi = inject(ExportApiService);
+  private readonly exports = inject(DashboardExportService);
   private readonly datasetsApi = inject(DatasetsApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly previewTrigger = new Subject<void>();
@@ -80,6 +80,8 @@ export class DatasetPageComponent {
   protected readonly validationStep = signal<0 | 1 | 2>(0);
   protected readonly selectedMetricKeys = signal<readonly string[]>([]);
   protected readonly banner = signal<string | null>(null);
+  protected readonly exportError = computed(() => this.exports.error('dataset'));
+  protected readonly exporting = computed(() => this.exports.pending('dataset'));
   protected readonly presets: readonly DatasetPresetGroup[] = [
     {
       group: 'General Corpora',
@@ -287,6 +289,14 @@ export class DatasetPageComponent {
   }
 
   constructor() {
+    const saved = this.store.filters;
+    this.filters.patchValue({
+      search: saved.search ?? '',
+      source: saved.source ?? '',
+      documentsOperator: saved.documentsOperator ?? 'at_least',
+      documents: saved.documents ?? null,
+    }, { emitEvent: false });
+    this.store.activate();
     this.filters.valueChanges.pipe(debounceTime(10), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh());
     this.validationForm.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.previewTrigger.next());
     this.previewTrigger.pipe(
@@ -486,10 +496,7 @@ export class DatasetPageComponent {
   protected exportDashboard(): void {
     const report = this.store.report();
     if (!report) return;
-    this.exportApi.dashboardPdf({ dashboardType: 'dataset', reportName: `dataset-${report.dataset_name}-report-${report.report_id ?? 'latest'}`, fileName: dashboardFileName('dataset', report.dataset_name), dashboardPayload: report as unknown as Record<string, unknown> }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (result) => { const url = URL.createObjectURL(result.blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.fileName; anchor.click(); URL.revokeObjectURL(url); },
-      error: (error: unknown) => { void errorMessageAsync(error, 'Failed to export dashboard.').then((message) => this.banner.set(message)); },
-    });
+    this.exports.run({ dashboardType: 'dataset', reportName: `dataset-${report.dataset_name}-report-${report.report_id ?? 'latest'}`, fileName: dashboardFileName('dataset', report.dataset_name), dashboardPayload: report as unknown as Record<string, unknown> });
   }
 
   protected notify(message: string): void {

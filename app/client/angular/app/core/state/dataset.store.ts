@@ -1,35 +1,51 @@
 // Copyright © 2023 Thomas Virdis
 // Licensed under the MIT License.
 
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, catchError, debounce, distinctUntilChanged, map, of, switchMap, timer } from 'rxjs';
+import { Observable, Subject, catchError, debounce, distinctUntilChanged, map, of, switchMap, timer } from 'rxjs';
 import { DatasetsApiService, type DatasetCatalogFilters } from '../api/datasets-api.service';
 import { errorMessage, isNotFoundError } from '../api/error-utils';
-import type { DatasetAnalysisRequest, DatasetAnalysisResponse, DatasetDownloadRequest, DatasetMetricCatalogCategory, DatasetPreviewItem } from '../api/api.models';
+import type { DatasetAnalysisRequest, DatasetAnalysisResponse, DatasetDownloadRequest, DatasetDownloadResponse, DatasetMetricCatalogCategory, DatasetPreviewItem, JobStartResponse } from '../api/api.models';
+import { JobTrackerService, type JobOutcome, type JobType } from '../services/job-tracker.service';
+import { ViewChoice } from './view-choice';
 
 interface DatasetRefreshRequest {
   readonly filters: DatasetCatalogFilters;
   readonly force: boolean;
 }
 
+const JOB_FAILURES: Readonly<Record<string, string>> = {
+  dataset_download: 'Failed to download dataset.',
+  dataset_upload: 'Failed to upload dataset.',
+  dataset_validation: 'Failed to analyze dataset.',
+};
+
 @Injectable({ providedIn: 'root' })
 export class DatasetStore {
   private readonly api = inject(DatasetsApiService);
+  private readonly jobs = inject(JobTrackerService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly refreshRequests = new Subject<DatasetRefreshRequest>();
+  private readonly view = new ViewChoice();
   private lastFilters: DatasetCatalogFilters = {};
   private reportLoadSequence = 0;
+  private activated = false;
 
   readonly datasets = signal<readonly DatasetPreviewItem[]>([]);
   readonly selectedDataset = signal<string | null>(null);
   readonly loading = signal(false);
+  readonly catalogError = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly metricCategories = signal<readonly DatasetMetricCatalogCategory[]>([]);
   readonly loadingMetricCatalog = signal(false);
   readonly report = signal<DatasetAnalysisResponse | null>(null);
-  readonly busyAction = signal<string | null>(null);
-  readonly analyzingDatasets = signal<readonly string[]>([]);
+  readonly removing = signal<string | null>(null);
+  readonly loadingReport = signal<string | null>(null);
+  readonly downloading = computed(() => this.jobs.isActive('dataset_download'));
+  readonly uploading = computed(() => this.jobs.isActive('dataset_upload'));
+  readonly analyzingDatasets = computed(() => this.jobs.activeSubjects('dataset_validation'));
+  readonly busy = computed(() => this.downloading() || this.uploading() || this.removing() !== null || this.loadingReport() !== null);
 
   constructor() {
     this.refreshRequests.pipe(
@@ -41,33 +57,50 @@ export class DatasetStore {
       distinctUntilChanged((a, b) => !a.force && !b.force && JSON.stringify(a.filters) === JSON.stringify(b.filters)),
       switchMap(({ filters }) => {
         this.loading.set(true);
-        this.error.set(null);
+        this.catalogError.set(null);
         return this.api.list(filters).pipe(
           map((response) => response.datasets ?? []),
           catchError((error: unknown) => {
-            this.error.set(errorMessage(error, 'Failed to fetch datasets.'));
-            return of<readonly DatasetPreviewItem[]>([]);
+            this.catalogError.set(errorMessage(error, 'Failed to fetch datasets.'));
+            return of(null);
           }),
         );
       }),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((datasets) => {
-      this.datasets.set(datasets);
       this.loading.set(false);
+      // A failed reload says nothing about the catalog, so keep what is shown.
+      if (!datasets) return;
+      this.datasets.set(datasets);
       if (this.selectedDataset() && !datasets.some((dataset) => dataset.dataset_name === this.selectedDataset())) {
         this.selectedDataset.set(null);
       }
     });
+    this.jobs.settled$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((outcome) => this.onSettled(outcome));
 
     this.loadMetricCatalog();
     this.refresh();
+  }
+
+  /** Called on page entry; the first entry is already covered by construction. */
+  activate(): void {
+    if (!this.activated) {
+      this.activated = true;
+      return;
+    }
+    this.reload();
+    if (!this.metricCategories().length) this.loadMetricCatalog();
+  }
+
+  get filters(): DatasetCatalogFilters {
+    return this.lastFilters;
   }
 
   loadMetricCatalog(): void {
     this.loadingMetricCatalog.set(true);
     this.api.metricsCatalog().pipe(
       catchError((error: unknown) => {
-        this.error.set(errorMessage(error, 'Failed to fetch dataset metrics catalog.'));
+        this.catalogError.set(errorMessage(error, 'Failed to fetch dataset metrics catalog.'));
         return of({ categories: [] as DatasetMetricCatalogCategory[] });
       }),
       takeUntilDestroyed(this.destroyRef),
@@ -82,19 +115,20 @@ export class DatasetStore {
     this.refreshRequests.next({ filters: this.lastFilters, force: false });
   }
 
-  private refreshAfterMutation(): void {
+  private reload(): void {
     this.refreshRequests.next({ filters: this.lastFilters, force: true });
   }
 
   select(datasetName: string): void {
+    this.view.changed();
     this.selectedDataset.set(datasetName);
   }
 
   loadLatest(datasetName: string, options: { suppressNotFoundError?: boolean } = {}): void {
     const sequence = ++this.reportLoadSequence;
-    this.selectedDataset.set(datasetName);
+    this.select(datasetName);
     if (this.report()?.dataset_name !== datasetName) this.setReport(null);
-    this.busyAction.set(`load:${datasetName}`);
+    this.loadingReport.set(datasetName);
     this.error.set(null);
     this.api.latestReport(datasetName).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (report) => {
@@ -104,7 +138,7 @@ export class DatasetStore {
           this.setReport(null);
           if (!options.suppressNotFoundError) this.error.set('No validation report found.');
         }
-        this.busyAction.set(null);
+        this.loadingReport.set(null);
       },
       error: (error: unknown) => {
         if (sequence !== this.reportLoadSequence) return;
@@ -112,67 +146,80 @@ export class DatasetStore {
         const isNoReportFound = isNotFoundError(error) || message.toLowerCase().includes('no validation report found');
         if (options.suppressNotFoundError && isNoReportFound) this.setReport(null);
         else this.error.set(message);
-        this.busyAction.set(null);
+        this.loadingReport.set(null);
       },
     });
   }
 
   analyze(request: DatasetAnalysisRequest): void {
-    const datasetName = request.dataset_name;
-    ++this.reportLoadSequence;
-    this.analyzingDatasets.update((names) => [...names, datasetName]);
-    this.error.set(null);
-    this.api.analyze(request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (report) => { this.releaseAnalysis(datasetName); ++this.reportLoadSequence; this.setReport(report); },
-      error: (error: unknown) => { this.releaseAnalysis(datasetName); this.error.set(errorMessage(error, 'Failed to analyze dataset.')); },
-    });
-  }
-
-  private releaseAnalysis(datasetName: string): void {
-    this.analyzingDatasets.update((names) => {
-      const index = names.indexOf(datasetName);
-      return index < 0 ? names : names.filter((_, position) => position !== index);
-    });
+    this.cancelReportLoad();
+    this.startJob('dataset_validation', request.dataset_name, this.api.analyze(request));
   }
 
   download(request: DatasetDownloadRequest): void {
-    this.busyAction.set('download');
-    this.api.download(request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (response) => { this.refreshAfterMutation(); this.selectedDataset.set(response.dataset_name); this.busyAction.set(null); },
-      error: (error: unknown) => { this.error.set(errorMessage(error, 'Failed to download dataset.')); this.busyAction.set(null); },
-    });
+    this.startJob('dataset_download', request.corpus, this.api.download(request));
   }
 
   upload(file: File): void {
-    this.busyAction.set('upload');
-    this.api.upload(file).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (response) => { this.refreshAfterMutation(); this.selectedDataset.set(response.dataset_name); this.busyAction.set(null); },
-      error: (error: unknown) => { this.error.set(errorMessage(error, 'Failed to upload dataset.')); this.busyAction.set(null); },
-    });
+    this.startJob('dataset_upload', file.name, this.api.upload(file));
   }
 
   remove(datasetName: string): void {
-    if (this.busyAction() !== null || this.analyzingDatasets().includes(datasetName)) return;
-    ++this.reportLoadSequence;
-    this.busyAction.set(`remove:${datasetName}`);
+    if (this.busy() || this.analyzingDatasets().includes(datasetName)) return;
+    this.cancelReportLoad();
+    this.removing.set(datasetName);
     this.error.set(null);
     this.api.delete(datasetName).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.removeFromState(datasetName); this.refreshAfterMutation(); this.busyAction.set(null); },
+      next: () => { this.removeFromState(datasetName); this.reload(); this.removing.set(null); },
       error: (error: unknown) => {
         if (isNotFoundError(error)) {
           this.removeFromState(datasetName);
-          this.refreshAfterMutation();
+          this.reload();
         } else this.error.set(errorMessage(error, 'Failed to delete dataset.'));
-        this.busyAction.set(null);
+        this.removing.set(null);
       },
     });
+  }
+
+  private startJob(type: JobType, subject: string, request$: Observable<JobStartResponse>): void {
+    const mark = this.view.mark();
+    this.error.set(null);
+    this.jobs.start(type, subject, request$).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (job) => this.view.remember(job.job_id, mark),
+      error: (error: unknown) => this.error.set(errorMessage(error, JOB_FAILURES[type])),
+    });
+  }
+
+  private onSettled(outcome: JobOutcome): void {
+    const failure = JOB_FAILURES[outcome.type];
+    if (!failure) return;
+    const stillChosen = this.view.take(outcome.jobId);
+    // Failed and cancelled imports may still have changed the catalog.
+    if (outcome.type !== 'dataset_validation') this.reload();
+    if (outcome.state === 'failed') this.error.set(outcome.error || failure);
+    if (outcome.state !== 'completed') return;
+
+    if (outcome.type === 'dataset_validation') {
+      const report = outcome.result as DatasetAnalysisResponse;
+      const shown = this.report()?.dataset_name ?? this.selectedDataset() ?? report.dataset_name;
+      if (!(stillChosen ?? shown === report.dataset_name)) return;
+      this.cancelReportLoad();
+      this.setReport(report);
+    } else if (stillChosen ?? this.selectedDataset() === null) {
+      this.selectedDataset.set((outcome.result as DatasetDownloadResponse).dataset_name);
+    }
+  }
+
+  private cancelReportLoad(): void {
+    this.reportLoadSequence += 1;
+    this.loadingReport.set(null);
   }
 
   private removeFromState(datasetName: string): void {
     this.datasets.update((datasets) => datasets.filter((dataset) => dataset.dataset_name !== datasetName));
     if (this.selectedDataset() === datasetName) this.selectedDataset.set(null);
     if (this.report()?.dataset_name === datasetName) {
-      ++this.reportLoadSequence;
+      this.cancelReportLoad();
       this.setReport(null);
     }
   }

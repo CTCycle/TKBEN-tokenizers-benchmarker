@@ -112,6 +112,7 @@ export class SettingsPageComponent implements OnDestroy {
   }, { validators: tokenizerLimits });
 
   constructor() {
+    this.store.load();
     const initialSettings = this.store.settings();
     if (initialSettings) {
       this.hydrate(initialSettings);

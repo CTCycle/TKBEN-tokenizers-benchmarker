@@ -8,6 +8,8 @@ import { BenchmarksApiService } from '../api/benchmarks-api.service';
 import { DatasetsApiService } from '../api/datasets-api.service';
 import { TokenizersApiService } from '../api/tokenizers-api.service';
 import { errorMessage } from '../api/error-utils';
+import { JobTrackerService, type JobOutcome } from '../services/job-tracker.service';
+import { ViewChoice } from './view-choice';
 import type {
   BenchmarkMetricCatalogCategory,
   BenchmarkVisualizationKind,
@@ -26,9 +28,13 @@ export class BenchmarkStore {
   private readonly api = inject(BenchmarksApiService);
   private readonly datasetsApi = inject(DatasetsApiService);
   private readonly tokenizersApi = inject(TokenizersApiService);
+  private readonly jobs = inject(JobTrackerService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly reportRequests = new Subject<BenchmarkReportQuery>();
+  private readonly view = new ViewChoice();
   private reportLoadSequence = 0;
+  private workspaceSequence = 0;
+  private activated = false;
 
   readonly reports = signal<readonly BenchmarkReportSummary[]>([]);
   readonly reportTotal = signal(0);
@@ -40,6 +46,7 @@ export class BenchmarkStore {
   readonly deletingReportId = signal<number | null>(null);
   readonly selectedReportId = signal<number | null>(null);
   readonly error = signal<string | null>(null);
+  readonly listError = signal<string | null>(null);
   readonly report = signal<BenchmarkRunResponse | null>(null);
   readonly metricCategories = signal<readonly BenchmarkMetricCatalogCategory[]>([]);
   readonly availableTokenizers = signal<readonly string[]>([]);
@@ -72,10 +79,10 @@ export class BenchmarkStore {
       debounceTime(250),
       switchMap((query) => {
         this.reportsLoading.set(true);
-        this.error.set(null);
+        this.listError.set(null);
         return this.api.reports(query).pipe(
           catchError((error: unknown) => {
-            this.error.set(errorMessage(error, 'Failed to fetch benchmark reports.'));
+            this.listError.set(errorMessage(error, 'Failed to fetch benchmark reports.'));
             return of<BenchmarkReportListResponse | null>(null);
           }),
         );
@@ -90,10 +97,21 @@ export class BenchmarkStore {
       this.reportOffset.set(response.offset ?? 0);
       this.reportLimit.set(response.limit ?? 25);
       if (this.selectedReportId() === null && reports[0]) {
-        this.selectReport(reports[0].report_id);
+        this.openReport(reports[0].report_id);
       }
     });
+    this.jobs.settled$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((outcome) => this.onSettled(outcome));
     this.loadDashboardPreferences();
+  }
+
+  /** Called on page entry; the first entry is already covered by construction. */
+  activate(): void {
+    if (!this.activated) {
+      this.activated = true;
+      return;
+    }
+    this.loadWorkspaceMeta();
+    this.refresh();
   }
 
   private loadDashboardPreferences(): void {
@@ -116,16 +134,21 @@ export class BenchmarkStore {
   }
 
   loadWorkspaceMeta(): void {
+    const sequence = ++this.workspaceSequence;
     this.loadingWorkspace.set(true);
+    // A part that fails to load keeps its previous value.
     forkJoin({
-      metrics: this.api.metricsCatalog().pipe(catchError(() => of({ categories: [] as BenchmarkMetricCatalogCategory[] }))),
-      tokenizers: this.tokenizersApi.list().pipe(catchError(() => of({ tokenizers: [] }))),
-      datasets: this.datasetsApi.list().pipe(catchError(() => of({ datasets: [] }))),
+      metrics: this.api.metricsCatalog().pipe(catchError(() => of(null))),
+      tokenizers: this.tokenizersApi.list().pipe(catchError(() => of(null))),
+      datasets: this.datasetsApi.list().pipe(catchError(() => of(null))),
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ metrics, tokenizers, datasets }) => {
-      this.metricCategories.set(metrics.categories ?? []);
-      this.availableTokenizers.set((tokenizers.tokenizers ?? []).map((item) => item.tokenizer_name));
-      this.availableDatasets.set((datasets.datasets ?? []).map((item) => item.dataset_name));
-      this.datasetDocumentCounts.set(Object.fromEntries((datasets.datasets ?? []).map((item) => [item.dataset_name, item.document_count])));
+      if (sequence !== this.workspaceSequence) return;
+      if (metrics) this.metricCategories.set(metrics.categories ?? []);
+      if (tokenizers) this.availableTokenizers.set((tokenizers.tokenizers ?? []).map((item) => item.tokenizer_name));
+      if (datasets) {
+        this.availableDatasets.set((datasets.datasets ?? []).map((item) => item.dataset_name));
+        this.datasetDocumentCounts.set(Object.fromEntries((datasets.datasets ?? []).map((item) => [item.dataset_name, item.document_count])));
+      }
       this.loadingWorkspace.set(false);
     });
   }
@@ -155,6 +178,11 @@ export class BenchmarkStore {
   }
 
   selectReport(reportId: number): void {
+    this.view.changed();
+    this.openReport(reportId);
+  }
+
+  private openReport(reportId: number): void {
     this.selectedReportId.set(reportId);
     this.baselineTokenizer.set(null);
     this.loadReport(reportId);
@@ -217,17 +245,33 @@ export class BenchmarkStore {
   }
 
   run(request: BenchmarkRunRequest): void {
+    const mark = this.view.mark();
     this.error.set(null);
-    this.api.run(request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (report) => {
-        ++this.reportLoadSequence;
-        this.report.set(report);
-        if (report.report_id !== null) this.selectedReportId.set(report.report_id);
-        this.restoreBaselineForReport(report);
-        this.refresh();
-      },
-      error: (error: unknown) => this.error.set(errorMessage(error, 'Failed to run benchmarks.')),
-    });
+    this.jobs.start('benchmark_run', request.run_name || request.dataset_name, this.api.run(request))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (job) => this.view.remember(job.job_id, mark),
+        error: (error: unknown) => this.error.set(errorMessage(error, 'Failed to run benchmarks.')),
+      });
+  }
+
+  private onSettled(outcome: JobOutcome): void {
+    if (outcome.type === 'dataset_download' || outcome.type === 'dataset_upload' || outcome.type === 'tokenizer_download') {
+      this.loadWorkspaceMeta();
+      return;
+    }
+    if (outcome.type !== 'benchmark_run') return;
+    const stillChosen = this.view.take(outcome.jobId);
+    // A late cancellation can leave a saved report behind, so always re-list.
+    this.refresh();
+    if (outcome.state === 'failed') this.error.set(outcome.error || 'Failed to run benchmarks.');
+    if (outcome.state !== 'completed' || !(stillChosen ?? this.selectedReportId() === null)) return;
+
+    const report = outcome.result as BenchmarkRunResponse;
+    ++this.reportLoadSequence;
+    this.report.set(report);
+    if (report.report_id !== null) this.selectedReportId.set(report.report_id);
+    this.restoreBaselineForReport(report);
   }
 
   reorder(from: number, to: number): void {

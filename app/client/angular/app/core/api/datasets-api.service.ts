@@ -5,18 +5,15 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, of, throwError } from 'rxjs';
 import type {
-  CustomDatasetUploadResponse,
   DatasetAnalysisRequest,
   DatasetAnalysisResponse,
   DatasetDownloadRequest,
-  DatasetDownloadResponse,
   DatasetListResponse,
   DatasetMetricCatalogResponse,
   DatasetValidationPreviewRequest,
   DatasetValidationPreviewResponse,
   JobStartResponse,
 } from './api.models';
-import { JobsApiService } from './jobs-api.service';
 import { isNotFoundError } from './error-utils';
 
 export interface DatasetCatalogFilters {
@@ -29,7 +26,6 @@ export interface DatasetCatalogFilters {
 @Injectable({ providedIn: 'root' })
 export class DatasetsApiService {
   private readonly http = inject(HttpClient);
-  private readonly jobs = inject(JobsApiService);
 
   list(filters: DatasetCatalogFilters = {}): Observable<DatasetListResponse> {
     let params = new HttpParams();
@@ -40,21 +36,18 @@ export class DatasetsApiService {
     return this.http.get<DatasetListResponse>('/api/datasets/list', { params });
   }
 
-  download(request: DatasetDownloadRequest): Observable<DatasetDownloadResponse> {
-    const start$ = this.http.post<JobStartResponse>('/api/datasets/download', request);
-    return this.jobs.startAndPoll<DatasetDownloadResponse>(start$);
+  download(request: DatasetDownloadRequest): Observable<JobStartResponse> {
+    return this.http.post<JobStartResponse>('/api/datasets/download', request);
   }
 
-  upload(file: File): Observable<CustomDatasetUploadResponse> {
+  upload(file: File): Observable<JobStartResponse> {
     const body = new FormData();
     body.append('file', file);
-    const start$ = this.http.post<JobStartResponse>('/api/datasets/upload', body);
-    return this.jobs.startAndPoll<CustomDatasetUploadResponse>(start$);
+    return this.http.post<JobStartResponse>('/api/datasets/upload', body);
   }
 
-  analyze(request: DatasetAnalysisRequest): Observable<DatasetAnalysisResponse> {
-    const start$ = this.http.post<JobStartResponse>('/api/datasets/analyze', request);
-    return this.jobs.startAndPoll<DatasetAnalysisResponse>(start$);
+  analyze(request: DatasetAnalysisRequest): Observable<JobStartResponse> {
+    return this.http.post<JobStartResponse>('/api/datasets/analyze', request);
   }
 
   validationPreview(request: DatasetValidationPreviewRequest): Observable<DatasetValidationPreviewResponse> {

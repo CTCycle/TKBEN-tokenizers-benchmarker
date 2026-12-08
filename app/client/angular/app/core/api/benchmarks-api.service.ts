@@ -16,12 +16,10 @@ import type {
   BenchmarkRunResponse,
   JobStartResponse,
 } from './api.models';
-import { JobsApiService } from './jobs-api.service';
 
 @Injectable({ providedIn: 'root' })
 export class BenchmarksApiService {
   private readonly http = inject(HttpClient);
-  private readonly jobs = inject(JobsApiService);
 
   reports(query: BenchmarkReportQuery = {}): Observable<BenchmarkReportListResponse> {
     let params = new HttpParams();
@@ -59,8 +57,7 @@ export class BenchmarksApiService {
     return this.http.patch<BenchmarkReportTagsResponse>(`/api/benchmarks/reports/${reportId}/tags`, payload);
   }
 
-  run(request: BenchmarkRunRequest): Observable<BenchmarkRunResponse> {
-    const start$ = this.http.post<JobStartResponse>('/api/benchmarks/run', request);
-    return this.jobs.startAndPoll<BenchmarkRunResponse>(start$);
+  run(request: BenchmarkRunRequest): Observable<JobStartResponse> {
+    return this.http.post<JobStartResponse>('/api/benchmarks/run', request);
   }
 }

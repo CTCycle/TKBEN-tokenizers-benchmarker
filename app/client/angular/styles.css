@@ -5979,6 +5979,15 @@ select:focus-visible {
   color: var(--color-muted);
 }
 
+.jobs-item-subject {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
 .jobs-progress-track {
   height: 8px;
   border-radius: 999px;

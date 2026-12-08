@@ -2,18 +2,49 @@
 // Licensed under the MIT License.
 
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BenchmarksApiService } from '../api/benchmarks-api.service';
 import { DatasetsApiService } from '../api/datasets-api.service';
+import { JobsApiService } from '../api/jobs-api.service';
 import { TokenizersApiService } from '../api/tokenizers-api.service';
-import type { BenchmarkRunResponse, DashboardUiPreferencesResponse, DashboardUiPreferencesUpdate, DatasetAnalysisResponse, RuntimeSettingsResponse, TokenizerReportResponse } from '../api/api.models';
+import type { BenchmarkRunResponse, DashboardUiPreferencesResponse, DashboardUiPreferencesUpdate, DatasetAnalysisResponse, JobStartResponse, JobStatusResponse, JobSummaryResponse, RuntimeSettingsResponse, TokenizerReportResponse } from '../api/api.models';
+import { JobTrackerService } from '../services/job-tracker.service';
 import { BenchmarkStore } from './benchmark.store';
 import { DatasetStore } from './dataset.store';
 import { SettingsApiService } from '../api/settings-api.service';
 import { SettingsStore } from './settings.store';
 import { TokenizersStore } from './tokenizers.store';
 
+/** Stands in for the job endpoints: jobs run until a test settles them. */
+function fakeJobs() {
+  const statuses = new Map<string, JobStatusResponse>();
+  let sequence = 0;
+  const api = {
+    list: vi.fn((): Observable<JobSummaryResponse[]> => of([])),
+    status: vi.fn((jobId: string) => of(statuses.get(jobId) as JobStatusResponse)),
+    cancel: vi.fn(),
+  };
+  const settle = (jobId: string, changes: Partial<JobStatusResponse>): void => {
+    statuses.set(jobId, { ...(statuses.get(jobId) as JobStatusResponse), ...changes });
+    vi.advanceTimersByTime(1000);
+  };
+  const run = (jobId: string, jobType: string): void => {
+    statuses.set(jobId, { job_id: jobId, job_type: jobType, status: 'running', progress: 0 });
+  };
+  return {
+    api,
+    run,
+    accept(jobType: string): Observable<JobStartResponse> {
+      const jobId = `job-${++sequence}`;
+      run(jobId, jobType);
+      return of({ job_id: jobId, job_type: jobType, status: 'running', message: '', poll_interval: 1 });
+    },
+    complete: (jobId: string, result: unknown) => settle(jobId, { status: 'completed', progress: 100, result }),
+    fail: (jobId: string, error: string) => settle(jobId, { status: 'failed', error }),
+    cancelled: (jobId: string) => settle(jobId, { status: 'cancelled' }),
+  };
+}
 
 const report = {
   status: 'success',
@@ -31,8 +62,11 @@ const report = {
 } as unknown as BenchmarkRunResponse;
 
 describe('BenchmarkStore', () => {
+  let jobs: ReturnType<typeof fakeJobs>;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    jobs = fakeJobs();
   });
 
   afterEach(() => {
@@ -61,7 +95,7 @@ describe('BenchmarkStore', () => {
       report: vi.fn().mockReturnValue(of(report)),
       deleteReport: vi.fn().mockReturnValue(of(undefined)),
       updateReportTags: vi.fn((reportId: number, tags: readonly string[]) => of({ report_id: reportId, tags: [...tags] })),
-      run: vi.fn().mockReturnValue(of(report)),
+      run: vi.fn(() => jobs.accept('benchmark_run')),
     };
   }
 
@@ -72,6 +106,7 @@ describe('BenchmarkStore', () => {
       { provide: BenchmarksApiService, useValue: api },
       { provide: DatasetsApiService, useValue: datasetsApi },
       { provide: TokenizersApiService, useValue: tokenizersApi },
+      { provide: JobsApiService, useValue: jobs.api },
     ] });
     const store = TestBed.inject(BenchmarkStore);
     vi.advanceTimersByTime(250);
@@ -91,11 +126,14 @@ describe('BenchmarkStore', () => {
 
   it('refreshes after a successful run and surfaces failures', () => {
     const { api, store } = createStore();
+    const finished = { ...report, report_id: 9 };
 
     store.run({ dataset_name: 'custom/demo' } as never);
+    jobs.complete('job-1', finished);
     vi.advanceTimersByTime(250);
 
-    expect(store.report()).toBe(report);
+    expect(store.report()).toBe(finished);
+    expect(store.selectedReportId()).toBe(9);
     expect(api.reports).toHaveBeenCalledTimes(2);
 
     api.run.mockImplementation(() => throwError(() => new Error('benchmark failed')));
@@ -104,20 +142,40 @@ describe('BenchmarkStore', () => {
   });
 
   it('shows the report of the run that completes last, regardless of start order', () => {
-    const { api, store } = createStore();
-    const first = new Subject<typeof report>();
-    const second = new Subject<typeof report>();
+    const { store } = createStore();
     const firstReport = { ...report, report_id: 11 };
     const secondReport = { ...report, report_id: 12 };
-    api.run.mockReturnValueOnce(first).mockReturnValueOnce(second);
 
     store.run({ dataset_name: 'a' } as never);
     store.run({ dataset_name: 'b' } as never);
-    second.next(secondReport);
-    first.next(firstReport);
+    jobs.complete('job-2', secondReport);
+    jobs.complete('job-1', firstReport);
 
     expect(store.report()).toBe(firstReport);
     expect(store.selectedReportId()).toBe(11);
+  });
+
+  it('keeps the report picked while a run was in progress', () => {
+    const { store } = createStore();
+
+    store.run({ dataset_name: 'a' } as never);
+    store.selectReport(5);
+    jobs.complete('job-1', { ...report, report_id: 9 });
+
+    expect(store.selectedReportId()).toBe(5);
+    expect(store.report()).toBe(report);
+  });
+
+  it('reloads workspace lists and reports when the page is entered again', () => {
+    const { api, datasetsApi, store } = createStore();
+    store.activate();
+    expect(datasetsApi.list).toHaveBeenCalledTimes(1);
+
+    store.activate();
+    vi.advanceTimersByTime(250);
+
+    expect(datasetsApi.list).toHaveBeenCalledTimes(2);
+    expect(api.reports).toHaveBeenCalledTimes(2);
   });
 
   it('persists dashboard layout, hidden IDs, and visualizations in one snapshot', () => {
@@ -352,8 +410,11 @@ const report__dataset_store = {
 } as unknown as DatasetAnalysisResponse;
 
 describe('DatasetStore', () => {
+  let jobs: ReturnType<typeof fakeJobs>;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    jobs = fakeJobs();
   });
 
   afterEach(() => {
@@ -367,7 +428,7 @@ describe('DatasetStore', () => {
       list: vi.fn().mockReturnValue(of({ datasets: [{ dataset_name: 'custom/demo' }], count: 1 })),
       metricsCatalog: vi.fn().mockReturnValue(of({ categories: [] })),
       latestReport: vi.fn().mockReturnValue(of(null)),
-      analyze: vi.fn().mockReturnValue(of(report__dataset_store)),
+      analyze: vi.fn(() => jobs.accept('dataset_validation')),
       download: vi.fn(),
       upload: vi.fn(),
       delete: vi.fn(),
@@ -377,6 +438,7 @@ describe('DatasetStore', () => {
   function createStore(api = createApi()) {
     TestBed.configureTestingModule({ providers: [
       { provide: DatasetsApiService, useValue: api },
+      { provide: JobsApiService, useValue: jobs.api },
     ] });
     const store = TestBed.inject(DatasetStore);
     vi.advanceTimersByTime(250);
@@ -407,45 +469,95 @@ describe('DatasetStore', () => {
 
     store.loadLatest('custom/demo');
     expect(store.error()).toBe('No validation report found');
-    expect(store.busyAction()).toBeNull();
+    expect(store.busy()).toBe(false);
   });
 
   it('stores the analysis report in memory and resets failures', () => {
     const { api, store } = createStore();
 
     store.analyze({ dataset_name: 'custom/demo' } as never);
+    expect(store.analyzingDatasets()).toEqual(['custom/demo']);
+    jobs.complete('job-1', report__dataset_store);
 
-    expect(api.analyze).toHaveBeenCalled();
     expect(store.report()).toBe(report__dataset_store);
-    expect(store.busyAction()).toBeNull();
+    expect(store.analyzingDatasets()).toEqual([]);
     expect(localStorage.length).toBe(0);
 
     api.analyze.mockReturnValue(throwError(() => new Error('analysis failed')));
     store.analyze({ dataset_name: 'custom/demo' } as never);
 
     expect(store.error()).toBe('analysis failed');
-    expect(store.busyAction()).toBeNull();
+    expect(store.analyzingDatasets()).toEqual([]);
   });
 
   it('runs analyses concurrently and shows the one that completes last', () => {
-    const { api, store } = createStore();
-    const first = new Subject<typeof report__dataset_store>();
-    const second = new Subject<typeof report__dataset_store>();
+    const { store } = createStore();
     const firstReport = { ...report__dataset_store, dataset_name: 'custom/a' };
     const secondReport = { ...report__dataset_store, dataset_name: 'custom/b' };
-    api.analyze.mockReturnValueOnce(first).mockReturnValueOnce(second);
 
     store.analyze({ dataset_name: 'custom/a' } as never);
     store.analyze({ dataset_name: 'custom/b' } as never);
     expect(store.analyzingDatasets()).toEqual(['custom/a', 'custom/b']);
 
-    second.next(secondReport);
+    jobs.complete('job-2', secondReport);
     expect(store.report()).toBe(secondReport);
     expect(store.analyzingDatasets()).toEqual(['custom/a']);
 
-    first.next(firstReport);
+    jobs.complete('job-1', firstReport);
     expect(store.report()).toBe(firstReport);
     expect(store.analyzingDatasets()).toEqual([]);
+  });
+
+  it('does not replace a dataset picked while an analysis was running', () => {
+    const { store } = createStore();
+
+    store.analyze({ dataset_name: 'custom/demo' } as never);
+    store.loadLatest('custom/other', { suppressNotFoundError: true });
+    jobs.complete('job-1', report__dataset_store);
+
+    expect(store.selectedDataset()).toBe('custom/other');
+    expect(store.report()).toBeNull();
+  });
+
+  it('keeps a job failure through catalog reloads and treats cancellation as no error', () => {
+    const { store } = createStore();
+
+    store.analyze({ dataset_name: 'custom/demo' } as never);
+    jobs.fail('job-1', 'Corpus is unreadable.');
+    store.refresh({ search: 'demo' });
+    vi.advanceTimersByTime(250);
+    expect(store.error()).toBe('Corpus is unreadable.');
+
+    store.analyze({ dataset_name: 'custom/demo' } as never);
+    jobs.cancelled('job-2');
+    expect(store.error()).toBeNull();
+    expect(store.analyzingDatasets()).toEqual([]);
+  });
+
+  it('resumes an analysis found on the server and shows its result', () => {
+    const { store } = createStore();
+    jobs.run('restored', 'dataset_validation');
+    jobs.api.list.mockReturnValue(of([
+      { job_id: 'restored', job_type: 'dataset_validation', status: 'running', progress: 10, created_at: 1, subject: 'custom/demo' },
+    ]));
+
+    TestBed.inject(JobTrackerService).restore();
+    expect(store.analyzingDatasets()).toEqual(['custom/demo']);
+    jobs.complete('restored', report__dataset_store);
+
+    expect(store.report()).toBe(report__dataset_store);
+    expect(store.analyzingDatasets()).toEqual([]);
+  });
+
+  it('keeps the shown list when a reload on page entry fails', () => {
+    const { api, store } = createStore();
+    api.list.mockReturnValue(throwError(() => new Error('offline')));
+    store.activate();
+    store.activate();
+
+    expect(store.datasets()).toEqual([{ dataset_name: 'custom/demo' }]);
+    expect(store.catalogError()).toBe('offline');
+    expect(store.error()).toBeNull();
   });
 
   it('removes a dataset immediately, clears its report, and ignores duplicate deletes', () => {
@@ -453,7 +565,9 @@ describe('DatasetStore', () => {
     let authoritative = [{ dataset_name: 'custom/demo' }, { dataset_name: 'custom/other' }];
     api.list.mockImplementation(() => of({ datasets: authoritative, count: authoritative.length }));
     const { store } = createStore(api);
+    store.select('custom/demo');
     store.analyze({ dataset_name: 'custom/demo' } as never);
+    jobs.complete('job-1', report__dataset_store);
 
     const deletion = new Subject<void>();
     api.delete.mockReturnValue(deletion.asObservable());
@@ -461,7 +575,7 @@ describe('DatasetStore', () => {
     store.remove('custom/demo');
 
     expect(api.delete).toHaveBeenCalledTimes(1);
-    expect(store.busyAction()).toBe('remove:custom/demo');
+    expect(store.removing()).toBe('custom/demo');
 
     authoritative = [{ dataset_name: 'custom/other' }];
     deletion.next();
@@ -470,7 +584,7 @@ describe('DatasetStore', () => {
     expect(store.datasets()).toEqual([{ dataset_name: 'custom/other' }]);
     expect(store.selectedDataset()).toBeNull();
     expect(store.report()).toBeNull();
-    expect(store.busyAction()).toBeNull();
+    expect(store.busy()).toBe(false);
   });
 
   it('forces a refetch using the active catalog filters after deletion', () => {
@@ -692,8 +806,11 @@ const report__tokenizers_store = {
 } as unknown as TokenizerReportResponse;
 
 describe('TokenizersStore', () => {
+  let jobs: ReturnType<typeof fakeJobs>;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    jobs = fakeJobs();
   });
 
   afterEach(() => {
@@ -707,9 +824,9 @@ describe('TokenizersStore', () => {
       list: vi.fn().mockReturnValue(of({ tokenizers: [{ tokenizer_name: 'CUSTOM_demo' }], count: 1 })),
       discover: vi.fn().mockReturnValue(of({ items: [{ identifier: 'alpha/model' }], count: 1, fetched_count: 1 })),
       latestReport: vi.fn().mockReturnValue(of(report__tokenizers_store)),
-      generateReport: vi.fn().mockReturnValue(of(report__tokenizers_store)),
+      generateReport: vi.fn(() => jobs.accept('tokenizer_report')),
       vocabularyPage: vi.fn().mockReturnValue(of({ report_id: 12, offset: 0, limit: 2, total: 1, items: [] })),
-      download: vi.fn(),
+      download: vi.fn(() => jobs.accept('tokenizer_download')),
       upload: vi.fn(),
       delete: vi.fn(),
     };
@@ -718,6 +835,7 @@ describe('TokenizersStore', () => {
   function createStore(api = createApi()) {
     TestBed.configureTestingModule({ providers: [
       { provide: TokenizersApiService, useValue: api },
+      { provide: JobsApiService, useValue: jobs.api },
     ] });
     const store = TestBed.inject(TokenizersStore);
     vi.advanceTimersByTime(250);
@@ -729,6 +847,8 @@ describe('TokenizersStore', () => {
     api.latestReport.mockReturnValueOnce(of(null));
 
     store.openReport('CUSTOM_demo');
+    expect(store.reportingTokenizers()).toEqual(['CUSTOM_demo']);
+    jobs.complete('job-1', report__tokenizers_store);
 
     expect(api.generateReport).toHaveBeenCalledWith({ tokenizer_name: 'CUSTOM_demo' });
     expect(store.report()).toBe(report__tokenizers_store);
@@ -736,32 +856,30 @@ describe('TokenizersStore', () => {
   });
 
   it('generates reports concurrently and shows the one that completes last', () => {
-    const { api, store } = createStore();
-    const first = new Subject<typeof report__tokenizers_store>();
-    const second = new Subject<typeof report__tokenizers_store>();
+    const { store } = createStore();
     const firstReport = { ...report__tokenizers_store, tokenizer_name: 'a' };
     const secondReport = { ...report__tokenizers_store, tokenizer_name: 'b' };
-    api.generateReport.mockReturnValueOnce(first).mockReturnValueOnce(second);
 
     store.generateReport('a');
     store.generateReport('b');
     expect(store.reportingTokenizers()).toEqual(['a', 'b']);
 
-    second.next(secondReport);
-    first.next(firstReport);
+    jobs.complete('job-2', secondReport);
+    jobs.complete('job-1', firstReport);
 
     expect(store.report()).toBe(firstReport);
     expect(store.reportingTokenizers()).toEqual([]);
   });
 
   it('surfaces partial download failures', () => {
-    const { api, store } = createStore();
-    api.download.mockReturnValue(of({ failed: ['broken/model'] }));
+    const { store } = createStore();
 
     store.download({ tokenizers: ['good/model', 'broken/model'] });
+    expect(store.downloading()).toBe(true);
+    jobs.complete('job-1', { failed: ['broken/model'] });
 
     expect(store.downloadWarning()).toBe('Some tokenizers could not be downloaded: broken/model');
-    expect(store.busyAction()).toBeNull();
+    expect(store.downloading()).toBe(false);
   });
 
   it('loads vocabulary pages from the active report and reports API failures', () => {
@@ -789,7 +907,7 @@ describe('TokenizersStore', () => {
     store.remove('CUSTOM_demo');
 
     expect(api.delete).toHaveBeenCalledTimes(1);
-    expect(store.busyAction()).toBe('remove:CUSTOM_demo');
+    expect(store.removing()).toBe('CUSTOM_demo');
 
     authoritative = [];
     deletion.next();
@@ -799,7 +917,7 @@ describe('TokenizersStore', () => {
     expect(store.selectedTokenizer()).toBeNull();
     expect(store.report()).toBeNull();
     expect(store.vocabulary()).toBeNull();
-    expect(store.busyAction()).toBeNull();
+    expect(store.busy()).toBe(false);
   });
 
   it('forces a refetch using the active catalog filters after tokenizer deletion', () => {

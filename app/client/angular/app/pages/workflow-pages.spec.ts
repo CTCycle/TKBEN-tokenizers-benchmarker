@@ -39,6 +39,8 @@ afterEach(() => {
 describe('DatasetPageComponent workflow', () => {
   it('normalizes validation form input into the backend request', () => {
     const store = {
+      activate: vi.fn(),
+      filters: {},
       report: signal(null),
       metricCategories: signal(metricCategories),
       analyze: vi.fn(),
@@ -83,6 +85,8 @@ describe('DatasetPageComponent workflow', () => {
 
   it('blocks inverted document length filters before submission', () => {
     const store = {
+      activate: vi.fn(),
+      filters: {},
       report: signal(null),
       metricCategories: signal(metricCategories),
       analyze: vi.fn(),
@@ -131,6 +135,8 @@ describe('DatasetPageComponent workflow', () => {
       sampled_documents: 0,
     }));
     const store = {
+      activate: vi.fn(),
+      filters: {},
       report: signal(null),
       metricCategories: signal(metricCategories),
       analyze: vi.fn(),
@@ -172,9 +178,10 @@ describe('DatasetPageComponent workflow', () => {
 
   it('restores the grouped preset catalogue and keeps manual/upload actions available', () => {
     const store = {
+      activate: vi.fn(),
+      filters: {},
       report: signal(null),
       metricCategories: signal(metricCategories),
-      busyAction: signal<string | null>(null),
       analyzingDatasets: signal<readonly string[]>([]),
       refresh: vi.fn(),
       select: vi.fn(),
@@ -238,12 +245,43 @@ describe('DatasetPageComponent workflow', () => {
 });
 
 describe('TokenizersPageComponent workflow', () => {
+  it('restores the filter inputs that are still applied to the catalog on re-entry', () => {
+    const store = {
+      activate: vi.fn(),
+      filters: { search: 'bert', source: 'huggingface', vocabulary: 100 },
+      playgroundOpen: signal(false),
+      playgroundText: signal('draft'),
+      playgroundAddSpecialTokens: signal(true),
+      playgroundSelection: signal<readonly string[]>([]),
+      tokenizers: signal([]),
+      previewLoading: signal(false),
+      refresh: vi.fn(),
+    };
+    TestBed.configureTestingModule({ providers: [
+      { provide: TokenizersStore, useValue: store },
+      { provide: ExportApiService, useValue: {} },
+    ] });
+    const page = TestBed.runInInjectionContext(() => new TokenizersPageComponent()) as unknown as {
+      filters: FormGroup;
+      playgroundText: () => string;
+    };
+
+    expect(page.filters.getRawValue()).toEqual({ search: 'bert', source: 'hugging_face', vocabularyOperator: 'at_least', vocabulary: 100 });
+    expect(page.playgroundText()).toBe('draft');
+    expect(store.activate).toHaveBeenCalledOnce();
+  });
+
   it('parses manual downloads and maps catalog filters', () => {
     const store = {
+      activate: vi.fn(),
+      filters: {},
+      playgroundOpen: signal(false),
+      playgroundText: signal(''),
+      playgroundAddSpecialTokens: signal(true),
+      playgroundSelection: signal<readonly string[]>([]),
       report: signal(null),
       vocabulary: signal(null),
       discoveryResults: signal([{ identifier: 'alpha/model' }, { identifier: 'beta/model' }]),
-      busyAction: signal<string | null>(null),
       reportingTokenizers: signal<readonly string[]>([]),
       refresh: vi.fn(),
       select: vi.fn(),
@@ -289,6 +327,12 @@ describe('TokenizersPageComponent workflow', () => {
 
   it('caps playground tokenizer selection and sends preview requests', () => {
     const store = {
+      activate: vi.fn(),
+      filters: {},
+      playgroundOpen: signal(false),
+      playgroundText: signal(''),
+      playgroundAddSpecialTokens: signal(true),
+      playgroundSelection: signal<readonly string[]>([]),
       tokenizers: signal(['alpha', 'beta', 'gamma', 'delta'].map((tokenizer_name) => ({ tokenizer_name, source: 'huggingface', has_report: false, vocabulary_size: null }))),
       previewLoading: signal(false),
       preview: vi.fn(),
@@ -318,6 +362,12 @@ describe('TokenizersPageComponent workflow', () => {
 
   it('opens on Discover, preserves tab form state, and supports keyboard tab navigation', () => {
     const store = {
+      activate: vi.fn(),
+      filters: {},
+      playgroundOpen: signal(false),
+      playgroundText: signal(''),
+      playgroundAddSpecialTokens: signal(true),
+      playgroundSelection: signal<readonly string[]>([]),
       report: signal(null),
       vocabulary: signal(null),
       discoveryResults: signal([]),
@@ -325,7 +375,6 @@ describe('TokenizersPageComponent workflow', () => {
       discoveryError: signal<string | null>(null),
       error: signal<string | null>(null),
       downloadWarning: signal<string | null>(null),
-      busyAction: signal<string | null>(null),
       reportingTokenizers: signal<readonly string[]>([]),
       selectedDiscoveryIds: signal<readonly string[]>(['alpha/model']),
       refresh: vi.fn(),
@@ -379,10 +428,15 @@ describe('TokenizersPageComponent workflow', () => {
 
   it('hydrates discovery defaults and constraints from SettingsStore', () => {
     const store = {
+      activate: vi.fn(),
+      filters: {},
+      playgroundOpen: signal(false),
+      playgroundText: signal(''),
+      playgroundAddSpecialTokens: signal(true),
+      playgroundSelection: signal<readonly string[]>([]),
       report: signal(null),
       vocabulary: signal(null),
       discoveryResults: signal([]),
-      busyAction: signal<string | null>(null),
       reportingTokenizers: signal<readonly string[]>([]),
       refresh: vi.fn(),
       select: vi.fn(),
@@ -426,6 +480,7 @@ describe('TokenizersPageComponent workflow', () => {
 describe('CrossBenchmarkPageComponent workflow', () => {
   it('builds a trimmed benchmark request, applies settings defaults, and updates widget visibility', () => {
     const store = {
+      activate: vi.fn(),
       report: signal({
         dashboard: {
           widgets: [
@@ -522,6 +577,7 @@ describe('CrossBenchmarkPageComponent workflow', () => {
       dashboard: { widgets: [] },
     };
     const store = {
+      activate: vi.fn(),
       report: signal(report),
       layout: signal<readonly string[]>([]),
       hiddenWidgetIds: signal<readonly string[]>([]),
@@ -601,6 +657,7 @@ describe('CrossBenchmarkPageComponent workflow', () => {
 
   it('keeps an ineligible clone inline instead of opening the wizard', () => {
     const store = {
+      activate: vi.fn(),
       report: signal({
         report_id: 7,
         run_name: 'stale run',
@@ -677,6 +734,7 @@ afterEach(() => {
 describe('SettingsPageComponent', () => {
   function createPage(overriddenKeys: string[] = ['datasets.histogram_bins']) {
     const store = {
+      load: vi.fn(),
       settings: signal<RuntimeSettingsValues | null>(current),
       defaults: signal<RuntimeSettingsValues | null>(defaults),
       revision: signal(4),

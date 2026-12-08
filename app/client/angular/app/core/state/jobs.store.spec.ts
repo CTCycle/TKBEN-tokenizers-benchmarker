@@ -47,4 +47,23 @@ describe('JobsStore', () => {
     expect(store.jobs().find((job) => job.id === 'bad')).toMatchObject({ state: 'failed', error: 'boom' });
     expect(store.activeCount()).toBe(1);
   });
+
+  it('keeps cleared jobs cleared after a reload and never trims running ones', () => {
+    const summary = (id: string, state: string, createdAt: number) => ({ job_id: id, job_type: 'benchmark_run', status: state, progress: 0, created_at: createdAt });
+    const store = TestBed.inject(JobsStore);
+    store.restore([summary('done', 'completed', 1)]);
+    store.clearFinished();
+
+    store.restore([
+      summary('done', 'completed', 1),
+      summary('oldest-running', 'running', 0),
+      ...Array.from({ length: 60 }, (_, index) => summary(`finished-${index}`, 'completed', index + 2)),
+    ]);
+
+    const ids = store.jobs().map((job) => job.id);
+    expect(ids).not.toContain('done');
+    expect(ids).toContain('oldest-running');
+    expect(ids).toHaveLength(51);
+    localStorage.clear();
+  });
 });

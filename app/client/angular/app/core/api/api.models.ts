@@ -285,6 +285,7 @@ export interface JobStartResponse {
     status: string;
     message: string;
     poll_interval: number;
+    subject?: string | null;
 }
 
 /**
@@ -297,6 +298,8 @@ export interface JobSummaryResponse {
     progress: number;
     error?: string | null;
     created_at: number;
+    subject?: string | null;
+    cancel_requested?: boolean;
 }
 
 export interface JobStatusResponse {
@@ -306,6 +309,8 @@ export interface JobStatusResponse {
     progress: number;
     result?: unknown | null;
     error?: string | null;
+    subject?: string | null;
+    cancel_requested?: boolean;
 }
 
 /**

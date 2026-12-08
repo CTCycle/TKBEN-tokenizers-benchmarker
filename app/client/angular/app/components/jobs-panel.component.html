@@ -36,6 +36,9 @@
           <span class="jobs-item-label">{{ job.label }}</span>
           <span class="jobs-item-state">{{ stateLabel(job) }}</span>
         </div>
+        @if (job.subject) {
+          <p class="jobs-item-subject" [title]="job.subject">{{ job.subject }}</p>
+        }
         <div
           class="jobs-progress-track"
           role="progressbar"
@@ -54,6 +57,9 @@
         </div>
         @if (job.error) {
           <p class="jobs-item-error">{{ job.error }}</p>
+        }
+        @if (job.warning) {
+          <p class="jobs-item-error">{{ job.warning }}</p>
         }
       </article>
     } @empty {
