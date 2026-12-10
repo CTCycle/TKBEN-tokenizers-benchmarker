@@ -4,6 +4,7 @@
 [CmdletBinding()]
 param(
     [switch]$Launch,
+    [switch]$RebuildFrontend,
     [switch]$KillAll,
     [switch]$DryRun
 )
@@ -657,11 +658,17 @@ function Write-FrontendDependencyStamp {
 }
 
 function Write-FrontendBuildStamp {
+    param([Parameter(Mandatory = $true)][string]$SourceFingerprint)
+
     Ensure-Directory -Path (Split-Path -Parent $FrontendBuildStampPath)
+    $browserRoot = Join-Path $ClientDir 'dist\tkben-angular\browser'
+    $artifacts = @(Get-ChildItem -LiteralPath $browserRoot -Recurse -File |
+        ForEach-Object { $_.FullName.Substring($browserRoot.Length).TrimStart('\') } | Sort-Object)
     [ordered]@{
-        stampVersion = 1
-        sourceFingerprint = Get-FrontendSourceFingerprint
+        stampVersion = 2
+        sourceFingerprint = $SourceFingerprint
         nodeVersion = (& $NodeExe --version).Trim()
+        artifacts = $artifacts
     } | ConvertTo-Json | Set-Content -LiteralPath $FrontendBuildStampPath -Encoding utf8
 }
 
@@ -766,6 +773,8 @@ function Sync-Frontend {
         }
 
         if ($BuildFrontend) {
+            # Fingerprint the inputs being built, so edits made during the build stay stale.
+            $sourceFingerprint = Get-FrontendSourceFingerprint
             Write-Step 'Building frontend.'
             # Angular's terminal renderer can terminate the portable launcher
             # with a native access violation under UTF-8 PowerShell hosts. Keep
@@ -784,7 +793,7 @@ function Sync-Frontend {
                 }
             }
             if ($npmExitCode -ne 0) { throw "Frontend build failed with exit code $npmExitCode." }
-            Write-FrontendBuildStamp
+            Write-FrontendBuildStamp -SourceFingerprint $sourceFingerprint
         }
     } finally {
         Pop-Location
@@ -833,27 +842,21 @@ function Test-FrontendBuildReady {
     try {
         $stamp = Get-Content -LiteralPath $FrontendBuildStampPath -Raw | ConvertFrom-Json
         $detectedNodeVersion = (& $NodeExe --version).Trim()
-        if ($stamp.stampVersion -ne 1 -or
+        if ($stamp.stampVersion -ne 2 -or
             $stamp.sourceFingerprint -ne (Get-FrontendSourceFingerprint) -or
             $detectedNodeVersion -ne "v$NodeVersion" -or
             $stamp.nodeVersion -ne $detectedNodeVersion) {
             return $false
         }
 
-        # A valid stamp is insufficient if an emitted bundle was deleted or
-        # corrupted after the build. Check the local assets referenced by index.
-        $indexMarkup = Get-Content -LiteralPath $frontendEntry -Raw
-        $scriptReferences = [regex]::Matches($indexMarkup, '(?i)<script\b[^>]*\bsrc\s*=\s*["'']([^"'']+)["'']')
-        if ($scriptReferences.Count -eq 0) { return $false }
-
+        # A valid stamp is insufficient if an emitted bundle was deleted after
+        # the build. Check every recorded file, including lazy-loaded chunks
+        # that index.html does not reference.
         $frontendRoot = Split-Path -Parent $frontendEntry
-        $assetReferences = [regex]::Matches($indexMarkup, '(?i)\b(?:src|href)\s*=\s*["'']([^"'']+)["'']')
-        foreach ($assetMatch in $assetReferences) {
-            $reference = $assetMatch.Groups[1].Value
-            if ($reference -match '^(?i:https?:|data:|//|#)') { continue }
-            $relativePath = ($reference -split '[?#]', 2)[0].TrimStart('/')
-            if ([string]::IsNullOrWhiteSpace($relativePath)) { continue }
-            if (-not (Test-Path -LiteralPath (Join-Path $frontendRoot $relativePath) -PathType Leaf)) {
+        $artifacts = @($stamp.artifacts)
+        if ($artifacts -notcontains 'index.html') { return $false }
+        foreach ($artifact in $artifacts) {
+            if (-not (Test-Path -LiteralPath (Join-Path $frontendRoot $artifact) -PathType Leaf)) {
                 return $false
             }
         }
@@ -1253,16 +1256,17 @@ function Launch-Application {
 
     $frontendBuildStarted = $launchStopwatch.ElapsedMilliseconds
     try {
-        if (-not (Test-FrontendBuildReady)) {
-            Write-Step 'Angular production output is missing or stale; building the frontend.'
+        $buildReason = if ($RebuildFrontend) { 'Frontend rebuild requested' }
+        elseif (-not (Test-FrontendBuildReady)) { 'Angular production output is missing, incomplete, or stale' }
+        if ($buildReason) {
+            Write-Step "$buildReason; building the frontend."
             Sync-Frontend -BuildFrontend -UseCachedFrontendDependencies
+            if (-not (Test-FrontendBuildReady)) {
+                throw 'The Angular production build is incomplete after setup. Check the emitted index and assets.'
+            }
         }
         else {
             Write-Ok 'Application environments and frontend output are ready; skipped setup.'
-        }
-
-        if (-not (Test-FrontendBuildReady)) {
-            throw 'The Angular production build is incomplete after setup. Check the emitted index and assets.'
         }
     } finally {
         Write-LaunchTiming -Phase 'Frontend production build check' -ElapsedMilliseconds ($launchStopwatch.ElapsedMilliseconds - $frontendBuildStarted)
@@ -1870,6 +1874,11 @@ if ($DryRun -and ($Launch -or $KillAll)) {
 if ($KillAll) {
     Invoke-TrackedLauncherAction -Name 'stop all application processes' -Action { Stop-ApplicationProcesses }
     exit 0
+}
+
+if ($RebuildFrontend -and -not $Launch) {
+    Write-Host 'Use -RebuildFrontend together with -Launch.' -ForegroundColor Red
+    exit 2
 }
 
 if ($Launch) {
