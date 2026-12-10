@@ -1,5 +1,5 @@
 # Project Status Ledger
-Last updated: 2026-12-08
+Last updated: 2026-12-10
 
 This is the canonical source of truth for current implementation status,
 validation gates, unresolved limitations, and validation history. The
@@ -59,7 +59,7 @@ Future coding and validation agents must:
   place after successful setup; only the explicit Clear cache action removes
   it. This avoids a recursive cache scan and deletion after initialization;
   this delta has not yet been run through the launcher validation harness.
-- `v4.8.3` (backend `3.8.3`, frontend `2.8.3`) is the latest published
+- `v4.8.4` (backend `3.8.4`, frontend `2.8.4`) is the latest published
   release; see the release gate for its record. `v4.8.0` passed hosted CI run
   `40225854600` on release commit `955a151847db2af066d6f0ef2016ab8522b10115`.
 - Public Hugging Face discovery, download, report persistence, rendered
@@ -76,7 +76,26 @@ Future coding and validation agents must:
 - Containerized deployment and binary packaging are NOT_IMPLEMENTED. The
   supported release model is source-only Windows x64.
 
-## 2026-12-08 application-wide operation tracking (VALIDATED on Windows, unreleased)
+## 2026-12-10 v4.8.4 patch validation (V-20261210)
+
+- Scope: pre-release audit of the changes since v4.8.3 (application-level
+  operation tracking, cancel responsiveness, launcher cleanup speed). No code
+  defect was found and no source changed during validation.
+- PASS via `app/tests/run_tests.bat` on an isolated data directory: Ruff,
+  BasedPyright (0 errors, 2,192 warnings), live-server startup, 95 frontend
+  unit tests, and the pytest suite with 573 passed and 13 opt-in skips
+  (including the Playwright Chromium E2E suite). Also passed: compileall,
+  OpenAPI smoke (43 paths), frontend lint and production build,
+  `uv lock --check`, PowerShell parsing and the 11 launcher cleanup checks.
+- `npm audit --omit=dev` reports two high advisories (`@angular/router` SSR
+  denial of service; `zod` memory exhaustion on oversized collections). The
+  application does not use Angular SSR and `zod` is reached only through
+  Angular tooling, so they were not changed in a patch release; revisit with
+  the next Angular dependency update.
+- Not exercised: opt-in live Hugging Face downloads, benchmark-heavy opt-in
+  E2Es, the interactive launcher lifecycle, and hosted CI before publication.
+
+## 2026-12-08 application-wide operation tracking (VALIDATED on Windows, released in v4.8.4)
 
 - Scope: jobs and other state-changing requests now belong to application-level
   services; see
@@ -679,6 +698,10 @@ Annotated tag `v4.8.3` was created on `main` after a fast-forward from
 `develop` and peels to `c1403c58c1b7c4e11f67ef28884450052f20af51`. Hosted CI
 run `45136146914` (main) passed all three jobs. The release has no uploaded
 binary assets. Validation evidence is V-20261123.
+
+The PATCH release `v4.8.4` (backend `3.8.4`, frontend `2.8.4`) is published as
+a source-only GitHub Release; its tag commit and hosted CI run are recorded in
+the publication update below. Validation evidence is V-20261210.
 
 ## Resolved and historical findings
 

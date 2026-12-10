@@ -1,5 +1,5 @@
 # Release Procedure
-Last updated: 2026-11-23
+Last updated: 2026-12-10
 
 ## Release model
 
@@ -10,13 +10,13 @@ add packaging as part of a source release.
 The public release version and component versions use the existing repository
 convention:
 
-| Surface | `v3.9.0` | `v4.0.0` | `v4.1.0` | `v4.2.0` | `v4.3.0` | `v4.4.0` | `v4.5.0` | `v4.5.1` | `v4.6.0` | `v4.6.1` | `v4.7.0` | `v4.7.1` | `v4.8.0` | `v4.8.1` | `v4.8.2` | `v4.8.3` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Public Git tag and GitHub Release | `3.9.0` | `4.0.0` | `4.1.0` | `4.2.0` | `4.3.0` | `4.4.0` | `4.5.0` | `4.5.1` | `4.6.0` | `4.6.1` | `4.7.0` | `4.7.1` | `4.8.0` | `4.8.1` | `4.8.2` | `4.8.3` |
-| Backend package (`app/server/pyproject.toml`) | `2.4.0` | `3.0.0` | `3.1.0` | `3.2.0` | `3.3.0` | `3.4.0` | `3.5.0` | `3.5.1` | `3.6.0` | `3.6.1` | `3.7.0` | `3.7.1` | `3.8.0` | `3.8.1` | `3.8.2` | `3.8.3` |
-| Frontend package (`app/client/package.json`) | `1.4.0` | `2.0.0` | `2.1.0` | `2.2.0` | `2.3.0` | `2.4.0` | `2.5.0` | `2.5.1` | `2.6.0` | `2.6.1` | `2.7.0` | `2.7.1` | `2.8.0` | `2.8.1` | `2.8.2` | `2.8.3` |
+| Surface | `v3.9.0` | `v4.0.0` | `v4.1.0` | `v4.2.0` | `v4.3.0` | `v4.4.0` | `v4.5.0` | `v4.5.1` | `v4.6.0` | `v4.6.1` | `v4.7.0` | `v4.7.1` | `v4.8.0` | `v4.8.1` | `v4.8.2` | `v4.8.3` | `v4.8.4` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Public Git tag and GitHub Release | `3.9.0` | `4.0.0` | `4.1.0` | `4.2.0` | `4.3.0` | `4.4.0` | `4.5.0` | `4.5.1` | `4.6.0` | `4.6.1` | `4.7.0` | `4.7.1` | `4.8.0` | `4.8.1` | `4.8.2` | `4.8.3` | `4.8.4` |
+| Backend package (`app/server/pyproject.toml`) | `2.4.0` | `3.0.0` | `3.1.0` | `3.2.0` | `3.3.0` | `3.4.0` | `3.5.0` | `3.5.1` | `3.6.0` | `3.6.1` | `3.7.0` | `3.7.1` | `3.8.0` | `3.8.1` | `3.8.2` | `3.8.3` | `3.8.4` |
+| Frontend package (`app/client/package.json`) | `1.4.0` | `2.0.0` | `2.1.0` | `2.2.0` | `2.3.0` | `2.4.0` | `2.5.0` | `2.5.1` | `2.6.0` | `2.6.1` | `2.7.0` | `2.7.1` | `2.8.0` | `2.8.1` | `2.8.2` | `2.8.3` | `2.8.4` |
 
-The latest published release is `v4.8.3` (backend `3.8.3`, frontend `2.8.3`);
+The latest published release is `v4.8.4` (backend `3.8.4`, frontend `2.8.4`);
 its publication record is in the [project status ledger](../project_status_ledger.md#release-gate).
 `v4.7.0` (backend `3.7.0`, frontend `2.7.0`) was published on 2026-10-22 from
 annotated tag `v4.7.0` on `main` commit `7dc3d7e372bcc60cb7a75b7d12c07a4d51d42840`
@@ -38,6 +38,26 @@ The v4.6.0 delta is based on verified repository changes after `v4.5.1`:
 API version `1.2.0`, benchmark schema version `3`, and report version `5`
 remain unchanged. The public release status and final commit are recorded in
 the [project status ledger](../project_status_ledger.md#release-gate).
+
+## v4.8.4 patch release notes
+
+The v4.8.4 release increments the public release, backend, and frontend patch
+versions to `4.8.4`, `3.8.4`, and `2.8.4`. The verified changes since v4.8.3
+include:
+
+- track every job and state-changing request from application-level services,
+  so navigating away, reloading, or losing the connection no longer drops a
+  running dataset, tokenizer, benchmark, or settings operation; jobs now expose
+  their subject and a cancellation request;
+- keep settings changes (database, directories, Hugging Face keys) running
+  after the user leaves the page;
+- stop dataset validation within one document of a cancel instead of after the
+  current batch; and
+- speed up the launcher cache cleanup.
+
+API version, benchmark schema version `3`, and report version `5` are
+unchanged. The release audit found no new defects. Validation evidence is
+recorded as `V-20261210`.
 
 ## v4.8.3 patch release notes
 
