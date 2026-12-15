@@ -1,5 +1,5 @@
 # Startup
-Last updated: 2026-11-05
+Last updated: 2026-12-15
 
 ## Production Local Webapp
 
@@ -27,7 +27,9 @@ The launcher:
   first use and creates `settings/.env` from the versioned example when needed
 - during production launch, reuses valid backend dependencies, frontend
   dependencies, and the stamped production build; repairs or rebuilds only
-  missing, stale, or malformed inputs. The **Install dependencies** maintenance
+  missing, stale, or malformed inputs, including a build whose recorded output
+  files are missing; `-Launch -RebuildFrontend` (forwarded by
+  `start_on_windows.bat`) forces a build. The **Install dependencies** maintenance
   action and explicit **Rebuild frontend** action still build when selected.
   A successful dependency install keeps the managed `uv` download cache for
   future syncs; use **Clear cache** to remove it.
