@@ -749,6 +749,14 @@ Annotated tag `v4.8.4` was created on `main` after a fast-forward from
 run `48504953124` (main) passed all three jobs. The release has no uploaded
 binary assets. Validation evidence is V-20261210.
 
+The PATCH release `v4.8.5` (backend `3.8.5`, frontend `2.8.5`) was published
+as a source-only GitHub Release on 2026-12-15:
+[v4.8.5](https://github.com/CTCycle/TKBEN-tokenizers-benchmarker/releases/tag/v4.8.5).
+Annotated tag `v4.8.5` was created on `main` after a fast-forward from
+`develop` and peels to `40a04b344afe33692cda7d752482968d1a0ea29f`. Hosted CI
+run `49523377733` (main) passed all three jobs. The release has no uploaded
+binary assets. Validation evidence is V-20261215.
+
 ## Resolved and historical findings
 
 | Finding | Current state | Durable provenance |
