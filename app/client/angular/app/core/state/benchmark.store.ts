@@ -429,10 +429,6 @@ export class BenchmarkStore {
     this.persistDashboardPreferences();
   }
 
-  clearBaseline(): void {
-    this.setBaseline(null);
-  }
-
   updateReportTags(reportId: number, tags: readonly string[]): void {
     if (this.updatingReportTagsId() !== null) return;
     this.updatingReportTagsId.set(reportId);

@@ -282,7 +282,6 @@ export class DatasetPageComponent {
   }
 
   protected displayPercent(value: unknown): string { return normalizePercent(toNumber(value)); }
-  protected hasAggregateMetric(key: string): boolean { return hasMetricValue(this.aggregate()[key]); }
   protected dashboardDescription(): string {
     const report = this.store.report();
     if (!report) return 'Load a saved report or run validation to populate this dashboard.';
@@ -499,10 +498,6 @@ export class DatasetPageComponent {
     const report = this.store.report();
     if (!report) return;
     this.exports.run({ dashboardType: 'dataset', reportName: `dataset-${report.dataset_name}-report-${report.report_id ?? 'latest'}`, fileName: dashboardFileName('dataset', report.dataset_name), dashboardPayload: report as unknown as Record<string, unknown> });
-  }
-
-  protected notify(message: string): void {
-    this.banner.set(message);
   }
 
   protected closeAddDataset(): void {

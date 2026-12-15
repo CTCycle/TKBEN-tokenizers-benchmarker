@@ -309,11 +309,6 @@ export class CrossBenchmarkPageComponent {
     this.persistCustomizeDraft();
   }
 
-  protected customizeCategorySelected(category: string): boolean {
-    const ids = this.allOrderedWidgets().filter((widget) => widget.category_label === category).map((widget) => widget.widget_id);
-    return ids.length > 0 && ids.every((id) => this.customizeDraft().includes(id));
-  }
-
   private persistCustomizeDraft(): void {
     const visible = new Set(this.customizeDraft());
     this.store.setHiddenWidgetIds(this.allOrderedWidgets().filter((widget) => !visible.has(widget.widget_id)).map((widget) => widget.widget_id));

@@ -115,10 +115,6 @@ export class TokenizersPageComponent {
     });
   }
 
-  protected selectTokenizer(name: string): void {
-    this.store.select(name);
-  }
-
   protected openAddTokenizer(): void {
     this.activeTokenizerTab.set('discover');
     this.addTokenizerOpen.set(true);

@@ -295,10 +295,6 @@ export class BenchmarkMetricChartComponent implements AfterViewInit, OnDestroy {
 
   protected bucketLabel(value: string): string { return shortBenchmarkLabel(value); }
 
-  protected bucketValue(tokenizer: string, bucket: string): number | null {
-    return this.buckets().find((item) => item.tokenizer === tokenizer && item.bucket === bucket)?.value ?? null;
-  }
-
   protected bucketItem(tokenizer: string, bucket: string): BenchmarkBucketView | null {
     return this.buckets().find((item) => item.tokenizer === tokenizer && item.bucket === bucket) ?? null;
   }
