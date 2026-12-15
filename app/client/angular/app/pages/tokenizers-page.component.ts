@@ -23,6 +23,8 @@ type TokenizerManagerTab = 'discover' | 'add-by-name' | 'upload-json';
 const PLAYGROUND_MAX_TOKENIZERS = 3;
 const PLAYGROUND_MAX_TEXT_LENGTH = 2000;
 
+const splitTags = (raw: string): string[] => [...new Set(raw.split(/[\n,]/).map((tag) => tag.trim()).filter(Boolean))];
+
 @Component({
   selector: 'app-tokenizers-page',
   imports: [ReactiveFormsModule, CdkFixedSizeVirtualScroll, CdkVirtualForOf, CdkVirtualScrollViewport, HistogramChartComponent, ModalA11yDirective],
@@ -144,7 +146,6 @@ export class TokenizersPageComponent {
   }
   protected discoverTokenizers(): void {
     const value = this.discoveryForm.getRawValue();
-    const splitTags = (raw: string): string[] => [...new Set(raw.split(/[\n,]/).map((tag) => tag.trim()).filter(Boolean))];
     const query = {
       search: value.search,
       pipeline_tag: value.pipelineTag || undefined,

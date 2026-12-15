@@ -274,9 +274,11 @@ export class DatasetPageComponent {
     const start = slices.slice(0, index).reduce((sum, item) => sum + item.value, 0) / total * Math.PI * 2 - Math.PI / 2;
     const end = start + slices[index].value / total * Math.PI * 2;
     const large = end - start > Math.PI ? 1 : 0;
-    const outer = (angle: number) => `${100 + Math.cos(angle) * 96} ${140 + Math.sin(angle) * 96}`;
-    const inner = (angle: number) => `${100 + Math.cos(angle) * 58} ${140 + Math.sin(angle) * 58}`;
-    return `M ${outer(start)} A 96 96 0 ${large} 1 ${outer(end)} L ${inner(end)} A 58 58 0 ${large} 0 ${inner(start)} Z`;
+    return `M ${this.donutPoint(start, 96)} A 96 96 0 ${large} 1 ${this.donutPoint(end, 96)} L ${this.donutPoint(end, 58)} A 58 58 0 ${large} 0 ${this.donutPoint(start, 58)} Z`;
+  }
+
+  private donutPoint(angle: number, radius: number): string {
+    return `${100 + Math.cos(angle) * radius} ${140 + Math.sin(angle) * radius}`;
   }
 
   protected displayPercent(value: unknown): string { return normalizePercent(toNumber(value)); }
