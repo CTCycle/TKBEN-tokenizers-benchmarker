@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BenchmarkDashboardData, BenchmarkDashboardWidgetData } from '../api/api.models';
 import { benchmarkComparisonRows, benchmarkComparisonTokenizers, benchmarkDistributionMedian, benchmarkPointValue, benchmarkTokenizerColors, classifyBenchmarkDataShape, distributionViews, formatBenchmarkAxisValue, formatBenchmarkTooltipValue, formatBenchmarkValue, pointViews, relativeBenchmarkDelta, uniqueTokenizers } from './benchmark-dashboard-data';
-import { buildWordCloudFromWordFrequencies, buildZipfCurveFromWordFrequencies, metricDisplayValue, parseWordCloudTerms, parseWordFrequencyItems, parseZipfCurve, toHistogramSeries } from './dataset-dashboard-data';
+import { buildWordCloudFromWordFrequencies, buildZipfCurveFromWordFrequencies, metricDisplayValue, parseWordCloudTerms, parseWordFrequencyItems, parseZipfCurve } from './dataset-dashboard-data';
 import { dashboardFileName } from './dashboard-file-name';
 
 
@@ -131,31 +131,9 @@ describe('dataset dashboard normalization', () => {
 
   it('keeps dashboard placeholders and histogram bins stable with incomplete payloads', () => {
     expect(metricDisplayValue('not-a-number', (value) => String(value))).toBe('—');
-    expect(toHistogramSeries({
-      bins: ['0-1'],
-      counts: [3, 4],
-      bin_edges: [0, 1, 2],
-      min_length: 0,
-      max_length: 2,
-      mean_length: 1,
-      median_length: 1,
-    })).toEqual([
-      { bin: '0-1', count: 3 },
-      { bin: '1', count: 4 },
-    ]);
     expect(parseZipfCurve(Array.from({ length: 250 }, (_, index) => ({ rank: index + 1, frequency: 1 })))).toHaveLength(200);
   });
 
-  it('returns safe histogram series for malformed optional payloads', () => {
-    expect(toHistogramSeries({ bins: ['0-1'], counts: 'invalid' })).toEqual([]);
-    expect(toHistogramSeries({
-      bins: ['0-1', null],
-      counts: [3, '4', 'not-a-count', -1, Number.POSITIVE_INFINITY],
-    })).toEqual([
-      { bin: '0-1', count: 3 },
-      { bin: '1', count: 4 },
-    ]);
-  });
 });
 
 describe('dashboardFileName', () => {

@@ -353,18 +353,6 @@ export interface DatasetDownloadResponse {
 }
 
 /**
- * Response from the custom dataset upload endpoint
- */
-export interface CustomDatasetUploadResponse {
-    status: string;
-    dataset_name: string;
-    text_column: string;
-    document_count: number;
-    saved_count: number;
-    histogram: HistogramData;
-}
-
-/**
  * Request for analyzing a dataset
  */
 export interface DatasetAnalysisRequest {
@@ -633,14 +621,6 @@ export interface BenchmarkRunRequest {
     run_name?: string | null;
     selected_metric_keys?: string[] | null;
 }
-
-export type BenchmarkRunWizardPayload = Omit<
-    BenchmarkRunRequest,
-    'run_name' | 'selected_metric_keys'
-> & {
-    run_name: string;
-    selected_metric_keys: string[];
-};
 
 export interface BenchmarkPerDocumentTokenizerStats {
     tokenizer: string;
