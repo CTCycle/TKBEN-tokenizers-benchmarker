@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 
 ###############################################################################
@@ -32,15 +31,3 @@ class BatchObservation:
     error_count: int = 0
     rss_before_mb: float | None = None
     rss_after_mb: float | None = None
-
-
-###############################################################################
-@dataclass(frozen=True)
-class BenchmarkEnvironment:
-    python_version: str
-    platform: str
-    processor: str
-    cpu_count_logical: int | None
-    package_versions: dict[str, str]
-    environment: dict[str, str]
-    extra: dict[str, Any]

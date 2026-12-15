@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Iterable
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -29,59 +29,6 @@ from server.services.benchmark_result_builder import BenchmarkResultBuilder
 
 ###############################################################################
 class BenchmarkTools:
-    # -------------------------------------------------------------------------
-    def process_tokens(self, text: str, tokenizer: Any) -> tuple[str, list[str]]:
-        if not isinstance(text, str):
-            text = str(text)
-        if not text:
-            return "", []
-
-        tokenizer_name = getattr(tokenizer, "name_or_path", type(tokenizer).__name__)
-
-        try:
-            encoded = tokenizer.encode(text)
-        except Exception:
-            logger.debug(
-                "Tokenizer %s raised an exception while encoding text",
-                tokenizer_name,
-                exc_info=True,
-            )
-            return "", []
-
-        tokens_from_encoding: list[str] = []
-        if hasattr(encoded, "tokens"):
-            tokens_attr = getattr(encoded, "tokens")
-            if callable(tokens_attr):
-                try:
-                    raw_tokens = tokens_attr()
-                except Exception:
-                    logger.debug(
-                        "Tokenizer %s failed to extract tokens from encoding",
-                        tokenizer_name,
-                        exc_info=True,
-                    )
-                else:
-                    tokens_from_encoding = self.normalize_token_output(raw_tokens)
-            elif isinstance(tokens_attr, (list, tuple)):
-                tokens_from_encoding = [str(tok) for tok in tokens_attr]
-            elif isinstance(tokens_attr, Iterable) and not isinstance(
-                tokens_attr, (str, bytes)
-            ):
-                tokens_from_encoding = [str(tok) for tok in tokens_attr]
-
-        token_ids = self.extract_token_ids(encoded)
-        if token_ids:
-            decoded = self.safe_decode(tokenizer, token_ids)
-        else:
-            decoded = " ".join(tokens_from_encoding)
-
-        if not tokens_from_encoding:
-            tokens_from_encoding = self.convert_ids_to_tokens(
-                tokenizer, token_ids, decoded
-            )
-
-        return decoded, tokens_from_encoding
-
     # -------------------------------------------------------------------------
     def extract_token_ids(self, encoded: Any) -> list[int]:
         ids_source: Any | None = None
@@ -143,35 +90,6 @@ class BenchmarkTools:
 
         if fallback_text:
             return fallback_text.split()
-        return []
-
-    # -------------------------------------------------------------------------
-    def normalize_token_output(self, tokens: Any) -> list[str]:
-        if isinstance(tokens, np.ndarray):
-            tokens = tokens.tolist()
-
-        if hasattr(tokens, "tokens") and callable(getattr(tokens, "tokens")):
-            try:
-                tokens = tokens.tokens()
-            except Exception:
-                logger.debug("Failed to normalize token output", exc_info=True)
-                return []
-
-        if isinstance(tokens, (list, tuple)):
-            return [str(tok) for tok in tokens]
-
-        if isinstance(tokens, str):
-            return tokens.split()
-
-        if isinstance(tokens, dict):
-            for key in ("tokens", "input_tokens"):
-                value = tokens.get(key)
-                if isinstance(value, (list, tuple)):
-                    return [str(tok) for tok in value]
-
-        if isinstance(tokens, Iterable):
-            return [str(tok) for tok in tokens]
-
         return []
 
     # -------------------------------------------------------------------------

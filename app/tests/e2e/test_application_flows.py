@@ -306,7 +306,6 @@ class TestDatasetPage:
             )
             repository.finalize_dataset_import(dataset_id, len(documents))
             dataset_created = True
-            assert repository.count_dataset_documents(dataset_name) == len(documents)
 
             page.on(
                 "console",

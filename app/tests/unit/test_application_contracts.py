@@ -839,13 +839,11 @@ def test_terminal_job_history_survives_manager_recreation(tmp_path: Path) -> Non
         completed_id = manager.start_job("sample", lambda: {"value": "saved"})
 
         def fail(job_id: str) -> dict[str, object]:
-            manager.update_result(job_id, {"phase": "started"})
             raise ValueError("runner failed")
 
         failed_id = manager.start_job("sample", fail)
 
         def wait_for_stop(job_id: str) -> dict[str, object]:
-            manager.update_result(job_id, {"phase": "waiting"})
             while not manager.should_stop(job_id):
                 time.sleep(0.01)
             return {"discarded": True}
@@ -859,7 +857,6 @@ def test_terminal_job_history_survives_manager_recreation(tmp_path: Path) -> Non
             state = manager.jobs[job_id]
             with state.persistence_lock:
                 assert state.result is None
-        manager.update_result(completed_id, {"phase": "finished"})
 
         restored_manager = JobManager(repository=repository)
         restored_manager.restore_persisted_jobs()
@@ -869,15 +866,15 @@ def test_terminal_job_history_survives_manager_recreation(tmp_path: Path) -> Non
         failed = restored_manager.get_job_status(failed_id)
         cancelled = restored_manager.get_job_status(cancelled_id)
         assert completed is not None
-        assert completed["result"] == {"value": "saved", "phase": "finished"}
+        assert completed["result"] == {"value": "saved"}
         assert completed["completed_at"] is not None
         assert failed is not None
         assert failed["error"] == "runner failed"
         assert failed["failure_reason"] == "runner_error"
-        assert failed["result"] == {"phase": "started"}
+        assert failed["result"] is None
         assert cancelled is not None
         assert cancelled["status"] == "cancelled"
-        assert cancelled["result"] == {"phase": "waiting"}
+        assert cancelled["result"] is None
     finally:
         database.backend.engine.dispose()
 

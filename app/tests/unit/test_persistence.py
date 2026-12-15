@@ -27,7 +27,6 @@ from server.repositories.schemas.models import DatasetDocument
 from server.repositories.schemas.models import Tokenizer
 from server.repositories.schemas.models import TokenizerReport
 from server.repositories.schemas.models import TokenizerVocabulary
-from server.services.benchmarks import BenchmarkService
 from server.repositories.tokenizers import TokenizerRepository
 import hashlib
 from pathlib import Path
@@ -264,40 +263,6 @@ def test_tokenizer_delete_cascades_reports_and_vocabulary(
         assert session.execute(select(Tokenizer)).scalars().all() == []
         assert session.execute(select(TokenizerReport)).scalars().all() == []
         assert session.execute(select(TokenizerVocabulary)).scalars().all() == []
-
-
-###############################################################################
-def test_benchmark_repository_requires_existing_tokenizer_ids(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
-    Base.metadata.create_all(engine, checkfirst=True)
-    database = get_database()
-    monkeypatch.setattr(database.backend, "engine", engine)
-    service = BenchmarkService()
-
-    with pytest.raises(ValueError, match="do not exist"):
-        service.repository.get_tokenizer_ids(["tok/a", "tok/b", "tok/a"])
-
-    with Session(bind=engine) as session:
-        now = datetime.now(timezone.utc)
-        session.add_all(
-            [
-                Tokenizer(name="tok/a", created_at=now),
-                Tokenizer(name="tok/b", created_at=now),
-            ]
-        )
-        session.commit()
-
-    mapping = service.repository.get_tokenizer_ids(["tok/a", "tok/b", "tok/a"])
-
-    assert set(mapping.keys()) == {"tok/a", "tok/b"}
-    assert mapping["tok/a"] != mapping["tok/b"]
-    with Session(bind=engine) as session:
-        count = session.execute(
-            select(sqlalchemy.func.count(Tokenizer.id))
-        ).scalar_one()
-    assert int(count) == 2
 
 
 ###############################################################################

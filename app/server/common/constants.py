@@ -10,8 +10,6 @@ BENCHMARK_REPORT_VERSION = 5
 
 
 ###############################################################################
-API_ROUTE_ROOT = "/"
-API_ROUTE_DOCS = "/docs"
 API_ROUTER_PREFIX_DATASETS = "/datasets"
 API_ROUTER_PREFIX_TOKENIZERS = "/tokenizers"
 API_ROUTER_PREFIX_BENCHMARKS = "/benchmarks"
@@ -57,4 +55,3 @@ API_ROUTE_KEYS_ENCRYPTION = "/encryption"
 API_ROUTE_KEYS_ENCRYPTION_INITIALIZE = "/encryption/initialize"
 API_ROUTE_SETTINGS_RESET = "/reset"
 API_ROUTE_SETTINGS_PATHS = "/paths"
-ALLOW_KEY_REVEAL_DEFAULT = False

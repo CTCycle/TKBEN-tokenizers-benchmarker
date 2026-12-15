@@ -44,25 +44,6 @@ def build_postgres_url(settings: DatabaseSettings, database_name: str) -> str:
 
 
 ###############################################################################
-def clone_settings_with_database(
-    settings: DatabaseSettings, database_name: str
-) -> DatabaseSettings:
-    return DatabaseSettings(
-        embedded_database=False,
-        sqlite_path=settings.sqlite_path,
-        host=settings.host,
-        port=settings.port,
-        database_name=database_name,
-        username=settings.username,
-        password=settings.password,
-        ssl=settings.ssl,
-        ssl_ca=settings.ssl_ca,
-        connect_timeout=settings.connect_timeout,
-        insert_batch_size=settings.insert_batch_size,
-    )
-
-
-###############################################################################
 def build_postgres_create_database_sql(database_name: str) -> TextClause:
     safe_database = database_name.replace('"', '""')
     return sqlalchemy.text(

@@ -172,23 +172,6 @@ class BenchmarkRepository:
         return int(dataset_id) if dataset_id is not None else None
 
     # -------------------------------------------------------------------------
-    def get_tokenizer_ids(self, tokenizer_names: list[str]) -> dict[str, int]:
-        if not tokenizer_names:
-            return {}
-        deduped_names = list(dict.fromkeys(tokenizer_names))
-        with self._session() as session:
-            mapping_rows = session.execute(
-                select(Tokenizer.id, Tokenizer.name).where(
-                    Tokenizer.name.in_(deduped_names)
-                )
-            ).all()
-        mapping = {str(name): int(tokenizer_id) for tokenizer_id, name in mapping_rows}
-        missing = [name for name in deduped_names if name not in mapping]
-        if missing:
-            raise ValueError("Tokenizer records do not exist: " + ", ".join(missing))
-        return mapping
-
-    # -------------------------------------------------------------------------
     def save_benchmark_report(
         self,
         dataset_id: int,

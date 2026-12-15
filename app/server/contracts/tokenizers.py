@@ -12,18 +12,6 @@ from server.common.utils.security import normalize_identifier
 
 
 ###############################################################################
-class TokenizerSignature(BaseModel):
-    identifier: str
-    records: list[dict[str, Any]] = Field(default_factory=list)
-
-    # -------------------------------------------------------------------------
-    @field_validator("identifier")
-    @classmethod
-    def validate_identifier(cls, value: str) -> str:
-        return normalize_identifier(value, "Tokenizer identifier", max_length=160)
-
-
-###############################################################################
 class SupportedTokenizerPipeline(StrEnum):
     TEXT_GENERATION = "text-generation"
     FILL_MASK = "fill-mask"

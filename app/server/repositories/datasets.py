@@ -23,8 +23,6 @@ from server.repositories.schemas.models import (
     MetricValue,
 )
 
-K_ERROR = "k error"
-
 
 ###############################################################################
 class DatasetImportInProgressError(RuntimeError):
@@ -232,17 +230,6 @@ class DatasetRepository:
         )
         with self._session() as session:
             return session.execute(stmt).first() is not None
-
-    # -------------------------------------------------------------------------
-    def count_dataset_documents(self, dataset_name: str) -> int:
-        stmt = (
-            select(func.count(DatasetDocument.id))
-            .join(Dataset, Dataset.id == DatasetDocument.dataset_id)
-            .where(Dataset.name == dataset_name, Dataset.status == "ready")
-        )
-        with self._session() as session:
-            value = session.execute(stmt).scalar_one_or_none() or 0
-        return int(value)
 
     # -------------------------------------------------------------------------
     def iterate_dataset_batches(

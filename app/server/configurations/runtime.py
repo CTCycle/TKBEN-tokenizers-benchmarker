@@ -218,11 +218,6 @@ class RuntimeSettingsStore:
         self._load_from_persistence()
 
     # -------------------------------------------------------------------------
-    @classmethod
-    def editable_keys(cls) -> tuple[str, ...]:
-        return cls._EDITABLE_KEYS
-
-    # -------------------------------------------------------------------------
     def get_state(self) -> RuntimeSettingsState:
         with self._lock:
             return self._state()
@@ -261,18 +256,6 @@ class RuntimeSettingsStore:
                 preferences=candidate.model_copy(deep=True),
                 revision=next_revision,
             )
-
-    # -------------------------------------------------------------------------
-    def reload(self) -> RuntimeSettingsState:
-        with self._lock:
-            self._effective = self._defaults
-            self._overrides = {}
-            self._revision = 0
-            self._dashboard_revision = 0
-            self._dashboard_preferences = DashboardUiPreferences()
-            self._warning = None
-            self._load_from_persistence()
-            return self._state()
 
     # -------------------------------------------------------------------------
     def apply_patch(

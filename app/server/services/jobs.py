@@ -316,24 +316,6 @@ class JobManager:
                     state.last_progress_persisted_at = now
 
     # -------------------------------------------------------------------------
-    def update_result(self, job_id: str, patch: dict[str, Any]) -> None:
-        with self.lock:
-            state = self.jobs.get(job_id)
-        if state is None:
-            return
-        with state.persistence_lock:
-            existing = state.result
-            if (
-                existing is None
-                and state.result_on_disk
-                and self.repository is not None
-            ):
-                stored = self.repository.get_job(job_id)
-                existing = stored["result"] if stored is not None else None
-            state.update(result={**(existing or {}), **patch})
-            self._persist_state_locked(state)
-
-    # -------------------------------------------------------------------------
     def _prune_terminal_jobs_locked(self) -> None:
         excess = len(self.jobs) - self.max_stored_jobs
         if excess <= 0:

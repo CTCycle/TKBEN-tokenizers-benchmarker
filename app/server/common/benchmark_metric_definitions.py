@@ -345,13 +345,6 @@ BENCHMARK_METRIC_DEFINITIONS: tuple[BenchmarkMetricDefinition, ...] = (
     ),
 )
 
-BENCHMARK_DEFINITION_BY_KEY = {
-    definition.key: definition for definition in BENCHMARK_METRIC_DEFINITIONS
-}
-BENCHMARK_DEFINITION_BY_WIDGET_ID = {
-    definition.widget_id: definition for definition in BENCHMARK_METRIC_DEFINITIONS
-}
-
 
 ###############################################################################
 def benchmark_metric_catalog() -> list[dict[str, object]]:
