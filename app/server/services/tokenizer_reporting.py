@@ -536,7 +536,6 @@ class TokenizerReportingService(TokenizerStorageMixin):
     def resolve_tokenizer_persistence_mode(
         self,
         tokenizer_name: str,
-        cache_dir: str,
     ) -> dict[str, str]:
         source = self.repository.get_tokenizer_source(tokenizer_name)
         if source == "custom":
@@ -749,7 +748,7 @@ class TokenizerReportingService(TokenizerStorageMixin):
         config_description = self.resolve_description(tokenizer_config, model_config)
         hf_description, huggingface_url = self.resolve_hf_repo_metadata(name)
         description = config_description or hf_description
-        persistence_info = self.resolve_tokenizer_persistence_mode(name, cache_dir)
+        persistence_info = self.resolve_tokenizer_persistence_mode(name)
         histogram = self.compute_histogram(lengths)
         histogram.update(vocabulary_shape_metrics)
         created_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
