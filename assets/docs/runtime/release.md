@@ -1,5 +1,5 @@
 # Release Procedure
-Last updated: 2026-12-10
+Last updated: 2026-12-15
 
 ## Release model
 
@@ -10,13 +10,13 @@ add packaging as part of a source release.
 The public release version and component versions use the existing repository
 convention:
 
-| Surface | `v3.9.0` | `v4.0.0` | `v4.1.0` | `v4.2.0` | `v4.3.0` | `v4.4.0` | `v4.5.0` | `v4.5.1` | `v4.6.0` | `v4.6.1` | `v4.7.0` | `v4.7.1` | `v4.8.0` | `v4.8.1` | `v4.8.2` | `v4.8.3` | `v4.8.4` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Public Git tag and GitHub Release | `3.9.0` | `4.0.0` | `4.1.0` | `4.2.0` | `4.3.0` | `4.4.0` | `4.5.0` | `4.5.1` | `4.6.0` | `4.6.1` | `4.7.0` | `4.7.1` | `4.8.0` | `4.8.1` | `4.8.2` | `4.8.3` | `4.8.4` |
-| Backend package (`app/server/pyproject.toml`) | `2.4.0` | `3.0.0` | `3.1.0` | `3.2.0` | `3.3.0` | `3.4.0` | `3.5.0` | `3.5.1` | `3.6.0` | `3.6.1` | `3.7.0` | `3.7.1` | `3.8.0` | `3.8.1` | `3.8.2` | `3.8.3` | `3.8.4` |
-| Frontend package (`app/client/package.json`) | `1.4.0` | `2.0.0` | `2.1.0` | `2.2.0` | `2.3.0` | `2.4.0` | `2.5.0` | `2.5.1` | `2.6.0` | `2.6.1` | `2.7.0` | `2.7.1` | `2.8.0` | `2.8.1` | `2.8.2` | `2.8.3` | `2.8.4` |
+| Surface | `v3.9.0` | `v4.0.0` | `v4.1.0` | `v4.2.0` | `v4.3.0` | `v4.4.0` | `v4.5.0` | `v4.5.1` | `v4.6.0` | `v4.6.1` | `v4.7.0` | `v4.7.1` | `v4.8.0` | `v4.8.1` | `v4.8.2` | `v4.8.3` | `v4.8.4` | `v4.8.5` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Public Git tag and GitHub Release | `3.9.0` | `4.0.0` | `4.1.0` | `4.2.0` | `4.3.0` | `4.4.0` | `4.5.0` | `4.5.1` | `4.6.0` | `4.6.1` | `4.7.0` | `4.7.1` | `4.8.0` | `4.8.1` | `4.8.2` | `4.8.3` | `4.8.4` | `4.8.5` |
+| Backend package (`app/server/pyproject.toml`) | `2.4.0` | `3.0.0` | `3.1.0` | `3.2.0` | `3.3.0` | `3.4.0` | `3.5.0` | `3.5.1` | `3.6.0` | `3.6.1` | `3.7.0` | `3.7.1` | `3.8.0` | `3.8.1` | `3.8.2` | `3.8.3` | `3.8.4` | `3.8.5` |
+| Frontend package (`app/client/package.json`) | `1.4.0` | `2.0.0` | `2.1.0` | `2.2.0` | `2.3.0` | `2.4.0` | `2.5.0` | `2.5.1` | `2.6.0` | `2.6.1` | `2.7.0` | `2.7.1` | `2.8.0` | `2.8.1` | `2.8.2` | `2.8.3` | `2.8.4` | `2.8.5` |
 
-The latest published release is `v4.8.4` (backend `3.8.4`, frontend `2.8.4`);
+The latest published release is `v4.8.5` (backend `3.8.5`, frontend `2.8.5`);
 its publication record is in the [project status ledger](../project_status_ledger.md#release-gate).
 `v4.7.0` (backend `3.7.0`, frontend `2.7.0`) was published on 2026-10-22 from
 annotated tag `v4.7.0` on `main` commit `7dc3d7e372bcc60cb7a75b7d12c07a4d51d42840`
@@ -38,6 +38,26 @@ The v4.6.0 delta is based on verified repository changes after `v4.5.1`:
 API version `1.2.0`, benchmark schema version `3`, and report version `5`
 remain unchanged. The public release status and final commit are recorded in
 the [project status ledger](../project_status_ledger.md#release-gate).
+
+## v4.8.5 patch release notes
+
+The v4.8.5 release increments the public release, backend, and frontend patch
+versions to `4.8.5`, `3.8.5`, and `2.8.5`. The verified changes since v4.8.4
+include:
+
+- the launcher now rebuilds the Angular frontend only when its sources,
+  dependencies, or build artifacts changed, hashes the sources once per launch,
+  and detects deleted lazy chunks; `start_on_windows.bat -RebuildFrontend`
+  (or `setup_and_maintenance.ps1 -Launch -RebuildFrontend`) forces a rebuild;
+- two unused frontend d3 packages and a redundant `tqdm` pin were dropped from
+  the dependency manifests and lockfiles; and
+- unused backend and frontend code, including about 1,000 lines of unreferenced
+  CSS, was removed with no behavior change.
+
+API version, benchmark schema version `3`, report version `5`, and the database
+schema (Alembic head `0002_managed_job_created_at_index`) are unchanged. The
+release audit found no new defects. Validation evidence is recorded as
+`V-20261215`.
 
 ## v4.8.4 patch release notes
 

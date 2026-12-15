@@ -1,11 +1,11 @@
 # Project Overview
-Last updated: 2026-12-10
+Last updated: 2026-12-15
 
 ## Purpose
 This file is the root index for `assets/docs`. Read it first to find the narrowest topic file for the task at hand.
 
-The current codebase uses schema-3/report-5 benchmark reports, the single
-Alembic baseline revision `0001_current_schema` (with a schema-verified
+The current codebase uses schema-3/report-5 benchmark reports, the
+Alembic baseline revision `0001_current_schema` and head `0002_managed_job_created_at_index` (with a schema-verified
 rebaseline path for the exact published v4.6.0 head), typed frontend catalog
 controls, persisted tokenizer source/artifact state, and a `BenchmarkStore`
 that owns dashboard preferences and report-scoped baseline selections. Reports
@@ -14,9 +14,9 @@ fields; incompatible historical rows are rejected rather than silently
 adapted. Managed job lifecycle metadata is durable, with interrupted work
 reconciled as failed after restart rather than automatically resumed.
 
-The latest published release is `v4.8.4` with backend package `3.8.4` and
-frontend package `2.8.4`. Its source-only GitHub release was published from
-annotated tag `v4.8.4` on `main` (commit recorded in the status ledger); `main` and `develop` are
+The latest published release is `v4.8.5` with backend package `3.8.5` and
+frontend package `2.8.5`. Its source-only GitHub release was published from
+annotated tag `v4.8.5` on `main` (commit recorded in the status ledger); `main` and `develop` are
 synchronized after the publication record update. Configuration ownership is
 canonical: `settings/.env` and the process environment own
 bootstrap-only values,

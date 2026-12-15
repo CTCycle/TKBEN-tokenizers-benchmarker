@@ -1627,7 +1627,7 @@ wheels = [
 
 [[package]]
 name = "tkben"
-version = "3.8.4"
+version = "3.8.5"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

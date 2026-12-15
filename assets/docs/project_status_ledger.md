@@ -59,7 +59,7 @@ Future coding and validation agents must:
   place after successful setup; only the explicit Clear cache action removes
   it. This avoids a recursive cache scan and deletion after initialization;
   this delta has not yet been run through the launcher validation harness.
-- `v4.8.4` (backend `3.8.4`, frontend `2.8.4`) is the latest published
+- `v4.8.5` (backend `3.8.5`, frontend `2.8.5`) is the latest published
   release; see the release gate for its record. `v4.8.0` passed hosted CI run
   `40225854600` on release commit `955a151847db2af066d6f0ef2016ab8522b10115`.
 - Public Hugging Face discovery, download, report persistence, rendered
