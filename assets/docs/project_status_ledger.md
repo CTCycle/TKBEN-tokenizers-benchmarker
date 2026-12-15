@@ -1,5 +1,5 @@
 # Project Status Ledger
-Last updated: 2026-12-10
+Last updated: 2026-12-15
 
 This is the canonical source of truth for current implementation status,
 validation gates, unresolved limitations, and validation history. The
@@ -76,6 +76,47 @@ Future coding and validation agents must:
 - Containerized deployment and binary packaging are NOT_IMPLEMENTED. The
   supported release model is source-only Windows x64.
 
+## 2026-12-15 v4.8.5 patch validation (V-20261215)
+
+- Scope: pre-release audit of the nine commits since v4.8.4: removal of unused
+  backend and frontend symbols, about 1,000 lines of unreferenced CSS, two
+  unused d3 packages and the redundant `tqdm` pin, plus the launcher change
+  that rebuilds the frontend only when its inputs, dependencies or artifacts
+  change. No defect was found and no application source changed during
+  validation.
+- PASS via `app/tests/run_tests.bat` on an isolated data directory: Ruff,
+  BasedPyright (0 errors, 2,154 warnings), live-server startup, 94 frontend
+  unit tests (one fewer than v4.8.4: the test of a removed unused helper was
+  dropped) and the
+  pytest suite with 572 passed and 13 opt-in skips (including the Playwright
+  Chromium E2E suite). Also passed: compileall, OpenAPI smoke (43 paths),
+  frontend lint, `uv lock --check`, PowerShell parsing and the 11 launcher
+  cleanup checks.
+- Rendered check via `setup_and_maintenance.ps1 -Launch` (Windows PowerShell,
+  production SPA and API on port 5000): Datasets, Tokenizers, Cross Benchmark
+  and Settings (Data, Database) rendered correctly at 1440 px and 375 px with
+  no console errors. Every one of the 112 class selectors removed from
+  `styles.css` is absent from all templates and components. The check ran with
+  an empty catalog, so populated dashboards were covered by the E2E suite and
+  the unchanged README captures, not by a new visual inspection.
+- Launcher rebuild behavior, from the 2026-12-10 check of that change
+  (Windows PowerShell 5.1, stopped after readiness; not repeated in this audit,
+  which only confirmed that a launch after a dependency change installs,
+  builds and reaches readiness in about 94 s):
+  a warm relaunch or a `*.spec.ts` edit skips dependencies and build (about
+  0.2 s, fingerprint hashed once); a source edit or a deleted lazy chunk
+  rebuilds only the build (about 8 s); a removed dependency stamp reruns
+  `npm ci` and reuses the build; `-RebuildFrontend` forces a build and is
+  rejected without `-Launch`; a failed build leaves no stamp so the next
+  launch rebuilds. The former `assets/QA` launcher report was folded into
+  this entry.
+- Not exercised: opt-in live Hugging Face downloads, benchmark-heavy opt-in
+  E2Es, the interactive occupied-port prompt and console Ctrl+C, the
+  privilege-isolated port test (`test_launcher_port_permissions.ps1`, needs a
+  disposable VM), and hosted CI before publication. `npm audit --omit=dev` still reports
+  the two high advisories recorded under V-20261210 (`@angular/router`,
+  `zod`), unchanged and not fixed in a patch release.
+
 ## 2026-12-10 v4.8.4 patch validation (V-20261210)
 
 - Scope: pre-release audit of the changes since v4.8.3 (application-level
@@ -140,7 +181,8 @@ Future coding and validation agents must:
   BasedPyright (0 errors, 2,191 warnings); frontend lint, 77 unit tests, and
   production build. Hosted CI on `develop` (run `42600116214`) succeeded.
 - Not re-run for this patch: the live browser E2E suite, the interactive
-  launcher lifecycle, and gated Hugging Face access. The five E2E discrepancies
+  launcher lifecycle, and gated Hugging Face access. The five E2E discrepancies
+
   recorded under V-20261027 were later cleared by the V-20261123 full run.
 
 ## 2026-10-27 E2E audit (V-20261027, incomplete)
